@@ -83,7 +83,7 @@ user's global config.
 workhorse/
   .claude-plugin/plugin.json
   agents/        coordinator, security, groomer, developer, tester, reviewer
-  skills/        workhorse-run, workhorse-groom
+  skills/        run, groom, go (invoked as /workhorse:run, /workhorse:groom, /workhorse:go)
   hooks/         guardrails + notifications
   bin/workhorse  status / watch / cleanup helpers
   workhorse.config.json
@@ -124,13 +124,13 @@ until that is solved.
 
 ### Flow
 
-1. **Grooming (separate, before work).** `/workhorse-groom <JQL or keys>` runs
+1. **Grooming (separate, before work).** `/workhorse:groom <JQL or keys>` runs
    the groomer agent over raw tickets: rewrites each into a standard template
    (context, scope, out of scope, acceptance criteria as testable statements,
    open questions), keeping the original text under an "Original" heading, and
    adds label `agent-groomed`. The owner verifies and swaps it to `agent-ready`.
    The groomer never adds `agent-ready` itself.
-2. **Run.** `/workhorse-run [JQL]` (default JQL: ready label, not in progress)
+2. **Run.** `/workhorse:run [JQL]` (default JQL: ready label, not in progress)
    in a Claude session in the workhorse folder. It queries Jira via MCP, skips
    tickets whose Jira "is blocked by" links point at tickets not yet Done
    (merged), caps at `maxParallel` minus sessions still working towards a PR
@@ -143,6 +143,12 @@ until that is solved.
      --permission-mode bypassPermissions "<ticket brief>"`
      (exact flag combination verified first, see Builder notes).
    Tickets beyond the cap wait for the next run.
+2a. **Groom and run in one go.** `/workhorse:go <JQL or keys>` grooms the
+   tickets (as in 1), then labels `agent-ready` and runs (as in 2) every ticket
+   whose grooming left no open questions, with no confirmation step (owner's
+   decision: the groomer works from the owner's requirements). Tickets with
+   open questions are groomed but not run; the command lists them with their
+   questions so the owner can answer on the ticket and rerun.
 3. **Coordinator, per ticket, inside its worktree:**
    1. Read the ticket (description, acceptance criteria, comments, links) and
       save a snapshot to the stage file. The coordinator works from this
@@ -175,7 +181,8 @@ until that is solved.
         one-line reason) and resolve the thread.
       The loop ends when CI is green and no material findings remain. Cap hit =
       blocked (Jira comment, wait for the owner).
-   8. Transition the ticket to `done` (In Review), remove `agent-working`,
+   8. Transition the ticket to `done` (In Review), remove `agent-working` and
+      `agent-ready`, add `agent-done` (so it is never picked up again),
       comment on Jira with PR link and summary. Set stage `done` and
       **terminate the session**. Human PR review comments
       are not handled automatically; the owner can reopen the session with
