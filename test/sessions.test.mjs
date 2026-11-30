@@ -103,3 +103,17 @@ test('notify never throws', () => {
   const res2 = spawnSync('node', ['hooks/on-stop.mjs'], { input: 'garbage', encoding: 'utf8' });
   assert.equal(res2.status, 0);
 });
+
+test('cleanup keeps the stage and reports when claude rm refuses', () => {
+  writeStage('ABC-1', { stage: 'done', prUrl: 'https://github.com/o/r/pull/1' });
+  const logs = [];
+  const run = fakeRun((cmd, args) => {
+    if (cmd === 'gh') return { stdout: JSON.stringify({ state: 'MERGED' }) };
+    if (args[0] === 'rm') return { status: 1, stderr: "push it and run 'claude rm id1' again, or discard the worktree" };
+    return {};
+  });
+  const cleaned = cleanup({ stages: [readStage('ABC-1')], sessions: [sess('ABC-1', 'id1', 'stopped')], run, log: (m) => logs.push(m) });
+  assert.deepEqual(cleaned, []);
+  assert.equal(readStage('ABC-1').stage, 'done');
+  assert.match(logs.join('\n'), /ABC-1: claude rm refused/);
+});
