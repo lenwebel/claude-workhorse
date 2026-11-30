@@ -5,6 +5,8 @@ description: Start workhorse coordinator sessions for agent-ready tickets (Jira 
 
 Start one background coordinator session per ready ticket, within the parallel limit.
 
+When `/workhorse:go` hands you an exact list of tickets, use only that list: skip the default Jira query in step 2 and `workhorse issues --ready` in step 3, and never search a tracker the list has no tickets from.
+
 The `workhorse` CLI is on PATH (if not, it is `bin/workhorse` in this plugin's directory). `workhorse config` prints the settings; `workhorse config <KEY> --repo <name>` prints one ticket's settings in that repo; `workhorse repos` lists the repos.
 
 1. Run `workhorse reap` to stop sessions whose tickets are already done.

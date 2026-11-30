@@ -26,6 +26,11 @@ function clock() {
   return { now: () => t, sleep: (ms) => { t += ms; } };
 }
 
+test('answers sent at the same moment are all kept', () => {
+  for (let i = 0; i < 20; i++) writeAnswer('ABC-9', `a${i}`);
+  assert.equal(takeAnswer('ABC-9').split('\n\n').length, 20);
+});
+
 test('answers are read once, and two answers before a read are kept together', () => {
   writeAnswer('ABC-1', 'Blue.');
   writeAnswer('ABC-1', 'And the home page.\n');

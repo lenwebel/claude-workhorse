@@ -66,25 +66,27 @@ test('priorityRank puts Jira names and P labels on one scale', () => {
 });
 
 test('targets: nothing means goJql and every GitHub-tracked repo', () => {
-  assert.deepEqual(resolveTargets(config, []), { jql: config.goJql, github: [{ repo: 'shop', numbers: null }, { repo: 'blog', numbers: null }] });
+  assert.deepEqual(resolveTargets(config, []), { jql: config.goJql, github: [{ repo: 'shop', numbers: null }, { repo: 'blog', numbers: null }], onlyRepos: null });
 });
 
 test('targets: JQL passes through untouched', () => {
-  assert.deepEqual(resolveTargets(config, ['project = ABC AND labels = x']), { jql: 'project = ABC AND labels = x', github: [] });
+  assert.deepEqual(resolveTargets(config, ['project = ABC AND labels = x']), { jql: 'project = ABC AND labels = x', github: [], onlyRepos: null });
 });
 
 test('targets: keys split by tracker', () => {
   assert.deepEqual(resolveTargets(config, ['abc-1,', 'shop-3', 'shop-5', 'ABC-2']), {
     jql: 'key in (ABC-1, ABC-2) ORDER BY priority DESC, created ASC',
     github: [{ repo: 'shop', numbers: [3, 5] }],
+    onlyRepos: null,
   });
 });
 
 test('targets: a project or repo name narrows the default', () => {
   const where = config.goJql.replace(/ ORDER BY .*$/, '');
-  assert.deepEqual(resolveTargets(config, ['shop']), { jql: null, github: [{ repo: 'shop', numbers: null }] });
-  assert.deepEqual(resolveTargets(config, ['abc']), { jql: `(project = "ABC") AND (${where}) ORDER BY priority DESC, created ASC`, github: [] });
-  assert.equal(resolveTargets(config, ['app']).jql, `(labels = "repo:app") AND (${where}) ORDER BY priority DESC, created ASC`);
+  assert.deepEqual(resolveTargets(config, ['shop']), { jql: null, github: [{ repo: 'shop', numbers: null }], onlyRepos: null }, 'a GitHub repo means no Jira at all');
+  assert.deepEqual(resolveTargets(config, ['abc']), { jql: `(project = "ABC") AND (${where}) ORDER BY priority DESC, created ASC`, github: [], onlyRepos: null });
+  assert.deepEqual(resolveTargets(config, ['app']), { jql: `${where} ORDER BY priority DESC, created ASC`, github: [], onlyRepos: ['app'] },
+    'a Jira repo searches the whole default, because ungroomed tickets have no repo: label yet');
   assert.deepEqual(resolveTargets(config, ['shop-3', 'shop']).github, [{ repo: 'shop', numbers: null }]);
 });
 
@@ -207,6 +209,6 @@ function describeCli() {
 
   test('cli targets prints the resolved scope', async () => {
     assert.equal(await main(['targets', 'shop-2'], io()), 0);
-    assert.deepEqual(JSON.parse(out), { jql: null, github: [{ repo: 'shop', numbers: [2] }] });
+    assert.deepEqual(JSON.parse(out), { jql: null, github: [{ repo: 'shop', numbers: [2] }], onlyRepos: null });
   });
 }
