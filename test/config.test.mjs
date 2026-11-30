@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadConfig, projectFor, repoFromLabels, ticketSettings, ConfigError } from '../lib/config.mjs';
+import { loadConfig, projectFor, repoFromLabels, ticketSettings, ConfigError, defaultGoJql } from '../lib/config.mjs';
 import { tempDir } from './helpers.mjs';
 
 function writeConfig(obj) {
@@ -24,11 +24,26 @@ test('applies defaults', () => {
   assert.equal(cfg.maxReviewRounds, 3);
   assert.equal(cfg.copilotWaitMinutes, 10);
   assert.equal(cfg.readyLabel, 'agent-ready');
+  assert.equal(cfg.goJql, defaultGoJql(['ABC']));
+  assert.match(cfg.goJql, /^project in \("ABC"\) AND assignee = currentUser\(\) AND sprint in openSprints\(\) AND statusCategory = "To Do"/);
+  assert.match(cfg.goJql, /ORDER BY priority DESC, created ASC$/);
   assert.deepEqual(cfg.projects.ABC.transitions, { start: 'In Progress', done: 'In Review' });
   assert.equal(cfg.repos.app.baseBranch, 'main');
   assert.deepEqual(cfg.repos.app.copyFiles, []);
   assert.equal(cfg.repos.app.setupCommand, null);
   assert.equal(cfg.repos.app.runCommand, null);
+});
+
+test('default goJql only reaches the listed projects', () => {
+  const repo = tempDir('wh-repo-');
+  const cfg = loadConfig(writeConfig({ ...minimal(repo), projects: { abc: {}, DEF: {} } }));
+  assert.match(cfg.goJql, /^project in \("ABC", "DEF"\) AND /);
+});
+
+test('goJql can be overridden and must be text', () => {
+  const repo = tempDir('wh-repo-');
+  assert.equal(loadConfig(writeConfig({ ...minimal(repo), goJql: 'project = ABC' })).goJql, 'project = ABC');
+  assert.throws(() => loadConfig(writeConfig({ ...minimal(repo), goJql: '' })), /goJql: must be a JQL query/);
 });
 
 test('a repo may have no testCommand', () => {

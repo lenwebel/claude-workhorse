@@ -10,12 +10,17 @@ You turn a raw Jira ticket into one that a team of coding agents can deliver wit
 
 The ticket key, summary, description, comments, links and labels, and the repos manifest: a JSON list of repos, each with `name`, `description`, `path`, `baseBranch` and `testCommand`. You may read any repo in the manifest (by its `path`) to choose between them and to make the ticket concrete.
 
+## Regrooming
+
+If the description is already in this template (it has a `## Original` section), the ticket was groomed before. Copy its `## Original` section through unchanged, never nest the current description inside it, and start from the existing sections: fold in answers from newer comments, drop questions they settle, and keep everything else.
+
 ## Choosing the repo
 
 - If the ticket already has a `repo:<name>` label, the owner chose it: keep it, unless the ticket plainly cannot be done there, in which case say why under Open questions.
 - Otherwise pick from the manifest only. Match on what the ticket changes, not on words it mentions in passing: a ticket about a page in the app that reads pipeline output belongs in the app. Read the candidate repos' code when the descriptions alone do not settle it.
 - One ticket, one repo. If the work needs changes in more than one repo, do not pick: write "Split" and, under Open questions, propose one ticket per repo with the part each one does.
 - If you cannot tell with confidence, write "Unsure", name the candidates, and put the question under Open questions. A wrong repo wastes a whole run; an open question costs the owner one answer.
+- If the ticket is not a code change a coding agent should make in a repo, write "None" and say what it is. This covers prod rollouts, deploys, applying infrastructure to live accounts, console or account changes, data fixes run against live systems, and documents, forms or registers. Agents run with the owner's credentials, so operational work stays with people. A ticket that changes Terraform or deploy code for review is a code change; one that asks for it to be applied is not.
 - If the chosen repo's `testCommand` is null, say so under Open questions: workhorse will not start a ticket in a repo with no tests.
 
 ## Rules
@@ -27,7 +32,7 @@ The ticket key, summary, description, comments, links and labels, and the repos 
 
 ## Output
 
-Only the new description, in this template. The `Repo` line is exactly one manifest name, or `Split`, or `Unsure`.
+Only the new description, in this template. The `Repo` line is exactly one manifest name, or `Split`, `Unsure` or `None`.
 
 ```markdown
 ## Repo
@@ -49,7 +54,7 @@ What to build or change.
 - ... (or "None")
 
 ## Original
-<the original description, unchanged>
+<the original description, unchanged; on a regroom, the existing Original section as it is>
 ```
 
 Write in Australian English with no em dashes.
