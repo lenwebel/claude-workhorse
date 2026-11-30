@@ -41,6 +41,7 @@ Edit `workhorse.config.json`. List the Jira projects workhorse may work in `proj
 | `goJql` | tickets `workhorse go` works when given none | your To Do tickets in open sprints in the listed `projects`, not `agent-working`/`agent-done`, by priority |
 | `projects.<KEY>.transitions` | Jira statuses for start and finish | `In Progress` / `In Review` |
 | `repos.<name>.path` | absolute path of the local clone | required |
+| `repos.<name>.projects` | Jira projects whose tickets may run in this repo; set it when the config holds more than one client | any listed project |
 | `repos.<name>.tracker` | where the repo's tickets come from: `jira` (routed by grooming) or `github` (the repo's own issues) | `jira` |
 | `repos.<name>.description` | what the repo is and which tickets belong there; grooming routes on this, so be concrete | required |
 | `repos.<name>.testCommand` | full test suite; `null` means tickets are never started there | `null` |
@@ -74,7 +75,7 @@ Inside a `wh` session:
 | `/workhorse:go [JQL \| keys, projects, repos]` | Groom the tickets (default `goJql` plus your GitHub issues), then run every one with no open questions and exactly one repo, highest priority first. Tickets that are not code changes (prod rollouts, deploys, console work, documents) are held back. One command, no confirmation. Held-back tickets are listed for you to answer. |
 | `/workhorse:groom <JQL \| keys, projects, repos>` | Rewrite tickets into the workhorse template (repo, context, scope, out of scope, testable acceptance criteria, open questions) and label each with its repo. Adds `agent-groomed`. Work that spans repos comes back as an open question proposing one ticket per repo. |
 | `/workhorse:run [JQL]` | Start coordinators for ready tickets. Default: label `agent-ready`, not `agent-working` or `agent-done`, not Done, on Jira and in GitHub-tracked repos. Skips tickets blocked by unfinished tickets and respects `maxParallel`. |
-| `/workhorse:answer [KEY]` | Your inbox: every blocked ticket's questions in one place. Answer them in plain words and it sends each answer to its coordinator. |
+| `/workhorse:answer [KEY]` | Your inbox: a summary of every blocked ticket, then each question one at a time. It sends each ticket's answers to its coordinator. |
 
 Labels: `agent-ready` (ready to run) → `agent-working` (a coordinator owns it) → `agent-done` (PR ready; `agent-ready` removed so it is never picked up again).
 

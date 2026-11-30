@@ -53,3 +53,22 @@ test('go inside a repo from the manifest works that repo only, unless --all', as
   assert.equal(interactive.calls[3].at(-1), '/workhorse:go ABC-1');
   delete process.env.WORKHORSE_CONFIG;
 });
+
+test('go in a linked worktree kept outside the clone still scopes to its repo', async () => {
+  const { mkdtempSync, writeFileSync, realpathSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wh-wt-')));
+  const shop = join(dir, 'shop');
+  const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+  git(dir, 'init', '-q', shop);
+  git(shop, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'x');
+  git(shop, 'worktree', 'add', '-q', join(dir, 'elsewhere'));
+  writeFileSync(join(dir, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { shop: { path: shop, description: 'd', tracker: 'github', testCommand: 'x' } } }));
+  process.env.WORKHORSE_CONFIG = join(dir, 'c.json');
+  const interactive = fakeInteractive();
+  await main(['go'], { ...quiet, cwd: () => join(dir, 'elsewhere'), interactive });
+  assert.equal(interactive.calls[0].at(-1), '/workhorse:go shop');
+  delete process.env.WORKHORSE_CONFIG;
+});

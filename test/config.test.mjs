@@ -154,3 +154,38 @@ test('rejects an unknown tracker and a GitHub repo named like a Jira project', (
   clash.projects = { SHOP: {} };
   assert.throws(() => loadConfig(writeConfig(clash)), /cannot share its name with a Jira project/);
 });
+
+test('repo names can never read as a ticket key, project key or a second entry for one clone', () => {
+  const a = tempDir('wh-repo-');
+  const bad = {
+    projects: { ABC: {} },
+    repos: {
+      'shop-2': { path: a, description: 'd', tracker: 'github' },
+      abc: { path: tempDir('wh-repo-'), description: 'd' },
+      twin: { path: a, description: 'd' },
+    },
+  };
+  assert.throws(() => loadConfig(writeConfig(bad)), (err) => {
+    assert.match(err.message, /repos\.shop-2: name must not end in -<number>/);
+    assert.match(err.message, /repos\.abc: a repo cannot share its name with a Jira project/);
+    assert.match(err.message, /repos\.twin\.path: same clone as repos\.shop-2/);
+    return true;
+  });
+});
+
+test('a Jira repo that lists its projects takes tickets from those only', async () => {
+  const { selectTickets, refusal } = await import('../lib/select.mjs');
+  const repo = tempDir('wh-repo-');
+  const cfg = loadConfig(writeConfig({ projects: { ABC: {}, XYZ: {} }, repos: { app: { path: repo, description: 'd', testCommand: 'x', projects: ['abc'] } } }));
+  assert.ok(ticketSettings(cfg, 'ABC-1', 'app'));
+  assert.equal(ticketSettings(cfg, 'XYZ-1', 'app'), null);
+  assert.equal(refusal('XYZ-1', [], cfg, 'app'), 'repo app takes tickets from ABC only');
+  const r = selectTickets({ tickets: [{ key: 'XYZ-2', labels: ['repo:app'] }], stages: [], config: cfg });
+  assert.deepEqual(r.skipped, [{ key: 'XYZ-2', reason: 'repo app takes tickets from ABC only' }]);
+  assert.throws(() => loadConfig(writeConfig({ projects: { ABC: {} }, repos: { app: { path: repo, description: 'd', projects: ['NOPE'] } } })), /every key must be listed under projects/);
+});
+
+test('readyJql is limited to the listed projects', () => {
+  const cfg = loadConfig(writeConfig(minimal(tempDir('wh-repo-'))));
+  assert.match(cfg.readyJql, /^project in \("ABC"\) AND labels = "agent-ready" AND/);
+});

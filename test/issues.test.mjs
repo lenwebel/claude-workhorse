@@ -212,3 +212,9 @@ function describeCli() {
     assert.deepEqual(JSON.parse(out), { jql: null, github: [{ repo: 'shop', numbers: [2] }], onlyRepos: null });
   });
 }
+
+test('parseArgs: --ready never swallows the repo after it', async () => {
+  const { parseArgs } = await import('../lib/cli.mjs');
+  assert.deepEqual(parseArgs(['issues', '--ready', 'shop']), { positional: ['issues', 'shop'], flags: { ready: true } });
+  assert.deepEqual(parseArgs(['--action', 'x']).flags, { action: 'x' });
+});
