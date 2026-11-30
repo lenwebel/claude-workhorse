@@ -15,15 +15,15 @@ Design: [docs/superpowers/specs/2026-11-30-workhorse-design.md](docs/superpowers
 ## Install
 
 ```bash
-git clone https://github.com/lenwebel/claude-workhorse.git ~/work/uwa/claude-workhorse
-ln -sf ~/work/uwa/claude-workhorse/bin/workhorse ~/.local/bin/workhorse   # CLI on your PATH
-cp ~/work/uwa/claude-workhorse/workhorse.config.example.json ~/work/uwa/claude-workhorse/workhorse.config.json
+git clone https://github.com/lenwebel/claude-workhorse.git ~/src/claude-workhorse
+ln -sf ~/src/claude-workhorse/bin/workhorse ~/.local/bin/workhorse   # CLI on your PATH
+cp ~/src/claude-workhorse/workhorse.config.example.json ~/src/claude-workhorse/workhorse.config.json
 ```
 
 Load the plugin in the Claude session you drive workhorse from:
 
 ```bash
-alias wh='claude --plugin-dir ~/work/uwa/claude-workhorse'
+alias wh='claude --plugin-dir ~/src/claude-workhorse'
 ```
 
 `npm link` also works if your npm global prefix is writable.
@@ -38,6 +38,7 @@ Edit `workhorse.config.json`. List the Jira projects workhorse may work in `proj
 | `maxParallel` | tickets working towards a PR at once (tickets with an open PR do not count) | `3` |
 | `maxReviewRounds` | review and fix rounds before a ticket is marked blocked | `3` |
 | `copilotWaitMinutes` | how long to wait for a Copilot review each round | `10` |
+| `goJql` | tickets `workhorse go` works when given none | your To Do tickets in open sprints in the listed `projects`, not `agent-working`/`agent-done`, by priority |
 | `projects.<KEY>.transitions` | Jira statuses for start and finish | `In Progress` / `In Review` |
 | `repos.<name>.path` | absolute path of the local clone | required |
 | `repos.<name>.description` | what the repo is and which tickets belong there; grooming routes on this, so be concrete | required |
@@ -57,13 +58,13 @@ If a repo's tests share one service (a single local database, fixed ports), set 
 
 ## Use
 
-From any terminal, `workhorse go <JQL or keys>` opens a Claude session with the plugin loaded and runs `/workhorse:go`. Stay in it to watch, or exit; the coordinators keep running in the background.
+From any terminal, `workhorse go` opens a Claude session with the plugin loaded and runs `/workhorse:go` on your To Do tickets in the open sprint, highest priority first. Pass a JQL query or keys to work other tickets instead (`workhorse go ABC-12`), or set `goJql` in the config to change the default. Stay in it to watch, or exit; the coordinators keep running in the background.
 
 Inside a `wh` session:
 
 | Command | What it does |
 |---|---|
-| `/workhorse:go <JQL or keys>` | Groom the tickets, then run every one with no open questions and exactly one repo. One command, no confirmation. Held-back tickets are listed for you to answer. |
+| `/workhorse:go [JQL or keys]` | Groom the tickets (default `goJql`), then run every one with no open questions and exactly one repo, highest priority first. Tickets that are not code changes (prod rollouts, deploys, console work, documents) are held back. One command, no confirmation. Held-back tickets are listed for you to answer. |
 | `/workhorse:groom <JQL or keys>` | Rewrite tickets into the workhorse template (repo, context, scope, out of scope, testable acceptance criteria, open questions) and label each with its repo. Adds `agent-groomed`. Work that spans repos comes back as an open question proposing one ticket per repo. |
 | `/workhorse:run [JQL]` | Start coordinators for ready tickets. Default: label `agent-ready`, not `agent-working` or `agent-done`, not Done. Skips tickets blocked by unfinished tickets and respects `maxParallel`. |
 

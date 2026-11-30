@@ -23,7 +23,12 @@ test('go passes a JQL query through as one argument string', async () => {
   assert.equal(interactive.calls[0][3], '/workhorse:go project = ABC AND labels = "needs-work"');
 });
 
-test('go needs tickets and returns claude exit status', async () => {
-  assert.equal(await main(['go'], { ...quiet, interactive: fakeInteractive() }), 2);
+test('go with no tickets leaves the default query to the skill', async () => {
+  const interactive = fakeInteractive();
+  assert.equal(await main(['go'], { ...quiet, interactive }), 0);
+  assert.deepEqual(interactive.calls, [['claude', '--plugin-dir', PLUGIN_ROOT, '/workhorse:go']]);
+});
+
+test('go returns claude exit status', async () => {
   assert.equal(await main(['go', 'ABC-1'], { ...quiet, interactive: fakeInteractive(5) }), 5);
 });
