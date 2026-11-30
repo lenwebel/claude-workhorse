@@ -88,6 +88,18 @@ test('targets: a project or repo name narrows the default', () => {
   assert.deepEqual(resolveTargets(config, ['shop-3', 'shop']).github, [{ repo: 'shop', numbers: null }]);
 });
 
+test('targets: "order by" inside quoted text is not the sort clause', () => {
+  const cfg = { ...config, goJql: 'summary ~ "foo order by bar" ORDER BY created DESC' };
+  assert.equal(resolveTargets(cfg, ['abc']).jql, '(project = "ABC") AND (summary ~ "foo order by bar") ORDER BY created DESC');
+  assert.equal(resolveTargets({ ...config, goJql: 'summary ~ "order by"' }, ['abc']).jql, '(project = "ABC") AND (summary ~ "order by") ORDER BY priority DESC, created ASC');
+});
+
+test('refusal: a GitHub issue only launches in its own repo', async () => {
+  const { refusal } = await import('../lib/select.mjs');
+  assert.equal(refusal('shop-4', [], config, 'blog'), 'shop-4 is an issue of shop, not blog');
+  assert.equal(refusal('shop-4', [], config, 'shop'), null);
+});
+
 test('targets: an unknown word is an error', () => {
   assert.throws(() => resolveTargets(config, ['nope']), /nope is not a ticket key, Jira project or repo/);
 });
