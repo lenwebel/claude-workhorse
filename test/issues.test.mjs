@@ -22,9 +22,15 @@ const config = {
   },
 };
 
+// Answers `gh repo view` with o/shop, the identity the test config names,
+// and leaves those calls out of `calls`.
 function fakeRun(handler) {
   const calls = [];
-  const fn = (cmd, args, opts = {}) => { calls.push({ cmd, args, opts }); return { status: 0, stdout: '', stderr: '', ...(handler(cmd, args, opts) ?? {}) }; };
+  const fn = (cmd, args, opts = {}) => {
+    if (cmd === 'gh' && args[0] === 'repo' && args[1] === 'view') return { status: 0, stdout: 'o/shop\n', stderr: '' };
+    calls.push({ cmd, args, opts });
+    return { status: 0, stdout: '', stderr: '', ...(handler(cmd, args, opts) ?? {}) };
+  };
   fn.calls = calls;
   return fn;
 }
@@ -180,7 +186,7 @@ function describeCli() {
     const shop = tempDir('wh-shop-');
     writeFileSync(join(dir, 'c.json'), JSON.stringify({
       projects: { ABC: {} },
-      repos: { shop: { path: shop, description: 'd', tracker: 'github', testCommand: 'npm test' } },
+      repos: { shop: { path: shop, description: 'd', tracker: 'github', github: 'o/shop', testCommand: 'npm test' } },
     }));
     process.env.WORKHORSE_CONFIG = join(dir, 'c.json');
   });
@@ -210,6 +216,19 @@ function describeCli() {
   test('cli targets prints the resolved scope', async () => {
     assert.equal(await main(['targets', 'shop-2'], io()), 0);
     assert.deepEqual(JSON.parse(out), { jql: null, github: [{ repo: 'shop', numbers: [2] }], onlyRepos: null });
+  });
+
+  test('cli refuses unknown options and options missing their value', async () => {
+    assert.equal(await main(['issues', '--repo', 'shop', '--ready'], io()), 2);
+    assert.match(err, /unknown option --repo/);
+    assert.equal(await main(['launch', 'shop-1', '--repo'], io()), 2);
+    assert.match(err, /--repo needs a value/);
+  });
+
+  test('cli issues refuses a clone that is not the configured GitHub repo', async () => {
+    const run = (cmd, args) => (args[0] === 'repo' ? { status: 0, stdout: 'other/repo\n', stderr: '' } : { status: 0, stdout: '[]', stderr: '' });
+    assert.equal(await main(['issues', 'shop'], { ...io(), run }), 1);
+    assert.match(err, /is other\/repo, not o\/shop/);
   });
 }
 

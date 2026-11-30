@@ -10,6 +10,15 @@ function fakeInteractive(status = 0) {
   return fn;
 }
 const quiet = { stdout: () => {}, stderr: () => {}, cwd: () => '/' };
+{
+  const { mkdtempSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'wh-go0-'));
+  writeFileSync(join(dir, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { app: { path: dir, description: 'd' } } }));
+  process.env.WORKHORSE_CONFIG = join(dir, 'c.json');
+  globalThis.goDefaultConfig = join(dir, 'c.json');
+}
 
 test('go starts an interactive claude session with the plugin and /workhorse:go', async () => {
   const interactive = fakeInteractive();
@@ -40,7 +49,7 @@ test('go inside a repo from the manifest works that repo only, unless --all', as
   const dir = mkdtempSync(join(tmpdir(), 'wh-go-'));
   const shop = join(dir, 'shop');
   mkdirSync(join(shop, 'src'), { recursive: true });
-  writeFileSync(join(dir, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { shop: { path: shop, description: 'd', tracker: 'github', testCommand: 'x' } } }));
+  writeFileSync(join(dir, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { shop: { path: shop, description: 'd', tracker: 'github', github: 'o/shop', testCommand: 'x' } } }));
   process.env.WORKHORSE_CONFIG = join(dir, 'c.json');
   const interactive = fakeInteractive();
   await main(['go'], { ...quiet, cwd: () => join(shop, 'src'), interactive });
@@ -51,7 +60,7 @@ test('go inside a repo from the manifest works that repo only, unless --all', as
   assert.equal(interactive.calls[2].at(-1), '/workhorse:go');
   await main(['go', 'ABC-1'], { ...quiet, cwd: () => shop, interactive });
   assert.equal(interactive.calls[3].at(-1), '/workhorse:go ABC-1');
-  delete process.env.WORKHORSE_CONFIG;
+  process.env.WORKHORSE_CONFIG = globalThis.goDefaultConfig;
 });
 
 test('go in a linked worktree kept outside the clone still scopes to its repo', async () => {
@@ -65,10 +74,10 @@ test('go in a linked worktree kept outside the clone still scopes to its repo', 
   git(dir, 'init', '-q', shop);
   git(shop, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'x');
   git(shop, 'worktree', 'add', '-q', join(dir, 'elsewhere'));
-  writeFileSync(join(dir, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { shop: { path: shop, description: 'd', tracker: 'github', testCommand: 'x' } } }));
+  writeFileSync(join(dir, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { shop: { path: shop, description: 'd', tracker: 'github', github: 'o/shop', testCommand: 'x' } } }));
   process.env.WORKHORSE_CONFIG = join(dir, 'c.json');
   const interactive = fakeInteractive();
   await main(['go'], { ...quiet, cwd: () => join(dir, 'elsewhere'), interactive });
   assert.equal(interactive.calls[0].at(-1), '/workhorse:go shop');
-  delete process.env.WORKHORSE_CONFIG;
+  process.env.WORKHORSE_CONFIG = globalThis.goDefaultConfig;
 });

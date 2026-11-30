@@ -33,6 +33,7 @@
     "docs-site": {
       "path": "/absolute/path/to/docs-site",
       "tracker": "github",
+      "github": "your-org/docs-site",
       "description": "Public docs site. Its work is tracked as GitHub issues in this repo, not in Jira.",
       "baseBranch": "main",
       "testCommand": "npm test"

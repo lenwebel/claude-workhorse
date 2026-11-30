@@ -36,7 +36,7 @@ test('applies defaults', () => {
 
 test('default goJql only reaches the listed projects', () => {
   const repo = tempDir('wh-repo-');
-  const cfg = loadConfig(writeConfig({ ...minimal(repo), projects: { abc: {}, DEF: {} } }));
+  const cfg = loadConfig(writeConfig({ projects: { abc: {}, DEF: {} }, repos: { app: { path: repo, description: 'd', projects: ['ABC'] } } }));
   assert.match(cfg.goJql, /^project in \("ABC", "DEF"\) AND /);
 });
 
@@ -120,7 +120,7 @@ const withShop = (app, shop, extra = {}) => ({
   projects: { ABC: {} },
   repos: {
     app: { path: app, description: 'The web app.', testCommand: 'npm test' },
-    shop: { path: shop, description: 'The shop.', tracker: 'github', testCommand: 'npm test', ...extra },
+    shop: { path: shop, description: 'The shop.', tracker: 'github', github: 'o/shop', testCommand: 'npm test', ...extra },
   },
 });
 
@@ -135,7 +135,7 @@ test('a repo can take its tickets from GitHub issues', () => {
   assert.equal(ticketRef(cfg, 'app-3'), null);
   assert.equal(ticketRef(cfg, 'shop'), null);
   assert.deepEqual(ticketSettings(cfg, 'shop-12'), {
-    issue: 12, repoName: 'shop', repo: shop, tracker: 'github',
+    issue: 12, github: 'o/shop', repoName: 'shop', repo: shop, tracker: 'github',
     baseBranch: 'main', setupCommand: null, copyFiles: [], testCommand: 'npm test', runCommand: null,
   });
   assert.equal(ticketSettings(cfg, 'shop-12', 'app'), null, 'an issue only runs in its own repo');
@@ -160,7 +160,7 @@ test('repo names can never read as a ticket key, project key or a second entry f
   const bad = {
     projects: { ABC: {} },
     repos: {
-      'shop-2': { path: a, description: 'd', tracker: 'github' },
+      'shop-2': { path: a, description: 'd', tracker: 'github', github: 'o/s' },
       abc: { path: tempDir('wh-repo-'), description: 'd' },
       twin: { path: a, description: 'd' },
     },
@@ -188,4 +188,13 @@ test('a Jira repo that lists its projects takes tickets from those only', async 
 test('readyJql is limited to the listed projects', () => {
   const cfg = loadConfig(writeConfig(minimal(tempDir('wh-repo-'))));
   assert.match(cfg.readyJql, /^project in \("ABC"\) AND labels = "agent-ready" AND/);
+});
+
+test('several Jira projects need each Jira repo to list its projects; GitHub repos need their identity', () => {
+  const two = { projects: { ABC: {}, XYZ: {} }, repos: { app: { path: tempDir('wh-repo-'), description: 'd' }, shop: { path: tempDir('wh-repo-'), description: 'd', tracker: 'github' } } };
+  assert.throws(() => loadConfig(writeConfig(two)), (err) => {
+    assert.match(err.message, /repos\.app\.projects: required when more than one Jira project/);
+    assert.match(err.message, /repos\.shop\.github: required/);
+    return true;
+  });
 });

@@ -41,7 +41,8 @@ Edit `workhorse.config.json`. List the Jira projects workhorse may work in `proj
 | `goJql` | tickets `workhorse go` works when given none | your To Do tickets in open sprints in the listed `projects`, not `agent-working`/`agent-done`, by priority |
 | `projects.<KEY>.transitions` | Jira statuses for start and finish | `In Progress` / `In Review` |
 | `repos.<name>.path` | absolute path of the local clone | required |
-| `repos.<name>.projects` | Jira projects whose tickets may run in this repo; set it when the config holds more than one client | any listed project |
+| `repos.<name>.projects` | Jira projects whose tickets may run in this repo, so one client's ticket can never land in another client's repo | required when more than one Jira project is listed |
+| `repos.<name>.github` | for `"tracker": "github"`: the GitHub repo as `owner/name`; the clone is checked against it before any issue is read or changed | required for GitHub-tracked repos |
 | `repos.<name>.tracker` | where the repo's tickets come from: `jira` (routed by grooming) or `github` (the repo's own issues) | `jira` |
 | `repos.<name>.description` | what the repo is and which tickets belong there; grooming routes on this, so be concrete | required |
 | `repos.<name>.testCommand` | full test suite; `null` means tickets are never started there | `null` |
@@ -56,7 +57,7 @@ Edit `workhorse.config.json`. List the Jira projects workhorse may work in `proj
 
 Give a repo `"tracker": "github"` and its open GitHub issues become tickets, keyed `<repo name>-<issue number>` (for example `web-app-42`). An issue always runs in its own repo, so it needs no `repo:` label, and Jira tickets are never routed to that repo. `workhorse go` picks up the issues assigned to you; `P0` to `P4` labels set their priority, and they share the parallel slots with Jira tickets on one scale (Highest = `P0`, High = `P1`, Medium = `P2` and so on; no priority label sorts last). GitHub issues have no statuses, so progress shows only as labels (`agent-ready`, `agent-working`, `agent-done`, `agent-groomed`, created in the repo on first use) and comments, and the PR says `Closes #<issue>`. A config may list only GitHub-tracked repos and no Jira `projects`.
 
-Everything stays in one config, so a plain `workhorse go` works across every project and repo in it. Name a project or repo to work just that one (`workhorse go web-app`).
+Everything stays in one config, so `workhorse go --all` works across every project and repo in it. Workhorse keeps clients apart: Jira repos list the projects they take, GitHub-tracked repos name their GitHub repo, unknown options are refused rather than ignored, and a PR URL from another repo is refused. Name a project or repo to work just that one (`workhorse go web-app`).
 
 If a repo's tests share one service (a single local database, fixed ports), set `maxParallel` to `1` until that is solved.
 

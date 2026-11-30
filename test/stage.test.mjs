@@ -64,14 +64,23 @@ test('countsTowardCap', () => {
   assert.equal(countsTowardCap({ stage: 'done', prUrl: null }), false);
 });
 
-test('cli stage sets fields', async () => {
-  const code = await main(['stage', 'ABC-1', 'testing', '--action', 'ran suite', '--round', '2', '--pr', 'https://gh/pr/1'], quiet);
+test('cli stage sets fields, and only takes a PR of the ticket\'s own repo', async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const repo = mkdtempSync(join(tmpdir(), 'wh-repo-'));
+  writeFileSync(join(home, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { app: { path: repo, description: 'd', testCommand: 'x' } } }));
+  process.env.WORKHORSE_CONFIG = join(home, 'c.json');
+  writeStage('ABC-1', { stage: 'developing', repo: 'app' });
+  const run = (cmd, args, opts) => ({ status: 0, stdout: opts?.cwd === repo && args[0] === 'repo' ? 'o/r\n' : '', stderr: '' });
+  assert.equal(await main(['stage', 'ABC-1', 'testing', '--pr', 'https://github.com/x/other/pull/1'], { ...quiet, run }), 1);
+  const code = await main(['stage', 'ABC-1', 'testing', '--action', 'ran suite', '--round', '2', '--pr', 'https://github.com/o/r/pull/1'], { ...quiet, run });
+  delete process.env.WORKHORSE_CONFIG;
   assert.equal(code, 0);
   const s = readStage('ABC-1');
   assert.equal(s.stage, 'testing');
   assert.equal(s.lastAction, 'ran suite');
   assert.equal(s.round, 2);
-  assert.equal(s.prUrl, 'https://gh/pr/1');
+  assert.equal(s.prUrl, 'https://github.com/o/r/pull/1');
 });
 
 test('cli unknown subcommand returns 2', async () => {

@@ -237,6 +237,6 @@ test('cli repos prints the manifest for grooming', async () => {
   const repo = cliEnv();
   let out = '';
   assert.equal(await main(['repos'], { stdout: (x) => { out += x; }, stderr: () => {} }), 0);
-  assert.deepEqual(JSON.parse(out), [{ name: 'app', tracker: 'jira', description: 'd', path: repo, baseBranch: 'dev', testCommand: 'x' }]);
+  assert.deepEqual(JSON.parse(out), [{ name: 'app', tracker: 'jira', projects: null, github: null, description: 'd', path: repo, baseBranch: 'dev', testCommand: 'x' }]);
   delete process.env.WORKHORSE_CONFIG;
 });
