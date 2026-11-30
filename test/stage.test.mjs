@@ -91,16 +91,16 @@ test('cli config prints project settings for a ticket', async () => {
   const { tmpdir } = await import('node:os');
   const repo = mkdtempSync(join(tmpdir(), 'wh-repo-'));
   const cfg = join(home, 'c.json');
-  w(cfg, JSON.stringify({ maxReviewRounds: 2, projects: { ABC: { repo, testCommand: 'npm test' } } }));
+  w(cfg, JSON.stringify({ maxReviewRounds: 2, projects: { ABC: {} }, repos: { app: { path: repo, description: 'd', testCommand: 'npm test' } } }));
   process.env.WORKHORSE_CONFIG = cfg;
   let out = '';
-  assert.equal(await main(['config', 'abc-4'], { stdout: (s) => { out += s; }, stderr: () => {} }), 0);
+  assert.equal(await main(['config', 'abc-4', '--repo', 'app'], { stdout: (s) => { out += s; }, stderr: () => {} }), 0);
   const c = JSON.parse(out);
   assert.equal(c.key, 'ABC');
   assert.equal(c.testCommand, 'npm test');
   assert.equal(c.maxReviewRounds, 2);
   assert.equal(c.readyLabel, 'agent-ready');
-  assert.equal(await main(['config', 'XYZ-1'], quiet), 1);
+  assert.equal(await main(['config', 'XYZ-1', '--repo', 'app'], quiet), 1);
   delete process.env.WORKHORSE_CONFIG;
 });
 

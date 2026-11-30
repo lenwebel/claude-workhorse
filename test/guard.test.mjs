@@ -104,3 +104,19 @@ test('review: still allows harmless substitution and -C .', () => {
   assert.deepEqual(checkCommand('echo "$(date)" && git -C . push -u origin ABC-1', opts), { deny: false });
   assert.deepEqual(checkCommand('git commit -m "$(cat msg.txt)"', opts), { deny: false });
 });
+
+test('hook entry protects the base branch of the repo recorded for the ticket', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'wh-guard-'));
+  const repo = join(dir, 'repo');
+  mkdirSync(join(repo, '.claude', 'worktrees', 'ABC-1'), { recursive: true });
+  mkdirSync(join(dir, 'home', 'runs'), { recursive: true });
+  writeFileSync(join(dir, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { app: { path: repo, description: 'd', testCommand: 'x', baseBranch: 'dev' } } }));
+  writeFileSync(join(dir, 'home', 'runs', 'ABC-1.json'), JSON.stringify({ key: 'ABC-1', stage: 'developing', repo: 'app' }));
+  const env = { ...process.env, WORKHORSE_CONFIG: join(dir, 'c.json'), WORKHORSE_HOME: join(dir, 'home') };
+  const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push origin dev' }, cwd: join(repo, '.claude', 'worktrees', 'ABC-1') });
+  const res = spawnSync('node', ['hooks/guard.mjs'], { input, encoding: 'utf8', env });
+  assert.match(JSON.parse(res.stdout).hookSpecificOutput.permissionDecisionReason, /protected branch/);
+});

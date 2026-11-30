@@ -118,48 +118,53 @@ test('runSetup reports setup failure status', () => {
   assert.equal(res.setupStatus, 7);
 });
 
-const config = { maxParallel: 3, projects: { ABC: project('/r') } };
+const config = { maxParallel: 3, projects: { ABC: {} }, repos: { app: { path: '/r', testCommand: 'npm test' } } };
 
 test('claimTicket refuses a second claim', () => {
-  assert.deepEqual(claimTicket({ key: 'ABC-1', config }), { ok: true });
+  assert.deepEqual(claimTicket({ key: 'ABC-1', repo: 'app', config }), { ok: true });
   assert.equal(readStage('ABC-1').stage, 'queued');
-  assert.deepEqual(claimTicket({ key: 'ABC-1', config }), { ok: false, reason: 'already running' });
+  assert.equal(readStage('ABC-1').repo, 'app');
+  assert.deepEqual(claimTicket({ key: 'ABC-1', repo: 'app', config }), { ok: false, reason: 'already running' });
   const one = { ...config, maxParallel: 1 };
-  assert.deepEqual(claimTicket({ key: 'ABC-2', config: one }), { ok: false, reason: 'parallel limit reached' });
+  assert.deepEqual(claimTicket({ key: 'ABC-2', repo: 'app', config: one }), { ok: false, reason: 'parallel limit reached' });
 });
 
 test('claimTicket refuses done and unmapped tickets', () => {
   writeStage('ABC-5', { stage: 'done' });
-  assert.deepEqual(claimTicket({ key: 'ABC-5', config }), { ok: false, reason: 'already done' });
-  assert.deepEqual(claimTicket({ key: 'XYZ-1', config }), { ok: false, reason: 'unmapped project' });
+  assert.deepEqual(claimTicket({ key: 'ABC-5', repo: 'app', config }), { ok: false, reason: 'already done' });
+  assert.deepEqual(claimTicket({ key: 'XYZ-1', repo: 'app', config }), { ok: false, reason: 'unmapped project' });
+  assert.deepEqual(claimTicket({ key: 'ABC-6', repo: 'nope', config }), { ok: false, reason: 'unknown repo nope (not in the repos manifest)' });
+  assert.equal(readStage('ABC-6'), null);
 });
 
 test('claimTicket releases the lock on error', () => {
   let n = 0;
   const failing = { ...stage, writeStage: (...a) => { if (n++ === 0) throw new Error('disk full'); return stage.writeStage(...a); } };
-  assert.throws(() => claimTicket({ key: 'ABC-1', config, store: failing }), /disk full/);
-  assert.deepEqual(claimTicket({ key: 'ABC-1', config, store: failing }), { ok: true });
+  assert.throws(() => claimTicket({ key: 'ABC-1', repo: 'app', config, store: failing }), /disk full/);
+  assert.deepEqual(claimTicket({ key: 'ABC-1', repo: 'app', config, store: failing }), { ok: true });
 });
 
 function cliEnv() {
   const repo = tempDir('wh-repo-');
   const cfg = join(tempDir(), 'c.json');
-  writeFileSync(cfg, JSON.stringify({ projects: { ABC: { repo, testCommand: 'x' } } }));
+  writeFileSync(cfg, JSON.stringify({ projects: { ABC: {} }, repos: { app: { path: repo, description: 'd', testCommand: 'x', baseBranch: 'dev' } } }));
   process.env.WORKHORSE_CONFIG = cfg;
   return repo;
 }
 
 test('cli launch cleans up on claude failure', async () => {
-  cliEnv();
+  const repo = cliEnv();
   const run = fakeRun({ claude: { status: 1, stderr: 'Workspace not trusted.' } });
   const errs = [];
-  const code = await main(['launch', 'ABC-1'], { run, stdout: () => {}, stderr: (s) => errs.push(s) });
+  const code = await main(['launch', 'ABC-1', '--repo', 'app'], { run, stdout: () => {}, stderr: (s) => errs.push(s) });
   assert.equal(code, 1);
   assert.equal(readStage('ABC-1'), null);
   assert.ok(errs.join('\n').includes('Workspace not trusted.'));
   const ok = fakeRun({ claude: { stdout: 'backgrounded · abcd1234 · ABC-1\n' } });
-  assert.equal(await main(['launch', 'ABC-1'], { run: ok, stdout: () => {}, stderr: () => {} }), 0);
+  assert.equal(await main(['launch', 'ABC-1', '--repo', 'app'], { run: ok, stdout: () => {}, stderr: () => {} }), 0);
   assert.equal(readStage('ABC-1').sessionId, 'abcd1234');
+  assert.equal(readStage('ABC-1').repo, 'app');
+  assert.equal(ok.calls.find((c) => c.cmd === 'claude').opts.cwd, repo);
   delete process.env.WORKHORSE_CONFIG;
 });
 
@@ -167,7 +172,7 @@ test('cli launch refuses with exit 3', async () => {
   cliEnv();
   writeStage('ABC-1', { stage: 'developing' });
   const errs = [];
-  const code = await main(['launch', 'ABC-1'], { run: fakeRun(), stdout: () => {}, stderr: (s) => errs.push(s) });
+  const code = await main(['launch', 'ABC-1', '--repo', 'app'], { run: fakeRun(), stdout: () => {}, stderr: (s) => errs.push(s) });
   assert.equal(code, 3);
   assert.match(errs.join(''), /already running/);
   delete process.env.WORKHORSE_CONFIG;
@@ -184,7 +189,7 @@ test('review: claimTicket gives concurrent tickets distinct ports', () => {
   // ABC-29 and ABC-32 hash to the same port.
   assert.equal(portFor('ABC-29'), portFor('ABC-32'));
   for (const key of ['ABC-29', 'ABC-32']) {
-    assert.deepEqual(claimTicket({ key, config }), { ok: true });
+    assert.deepEqual(claimTicket({ key, repo: 'app', config }), { ok: true });
     ports.add(readStage(key).port);
   }
   assert.equal(ports.size, 2);
@@ -197,4 +202,41 @@ test('review: runSetup uses the claimed port', () => {
   const res = runSetup({ key: 'ABC-1', project: project(tempDir(), { copyFiles: [] }), worktree: tempDir(), run, log: () => {} });
   assert.equal(res.port, 4321);
   assert.equal(run.calls.find((c) => c.cmd === 'sh').opts.env.PORT, '4321');
+});
+
+test('cli launch needs --repo', async () => {
+  cliEnv();
+  const errs = [];
+  assert.equal(await main(['launch', 'ABC-1'], { run: fakeRun(), stdout: () => {}, stderr: (x) => errs.push(x) }), 2);
+  assert.match(errs.join(''), /--repo <name>/);
+  delete process.env.WORKHORSE_CONFIG;
+});
+
+test('cli config KEY uses the repo recorded at launch, or --repo', async () => {
+  const repo = cliEnv();
+  const out = [];
+  const errs = [];
+  const deps = { stdout: (x) => out.push(x), stderr: (x) => errs.push(x) };
+  assert.equal(await main(['config', 'ABC-1'], deps), 1);
+  assert.match(errs.join(''), /no repo recorded/);
+  assert.equal(await main(['config', 'ABC-1', '--repo', 'app'], deps), 0);
+  assert.equal(JSON.parse(out.pop()).baseBranch, 'dev');
+  writeStage('ABC-1', { stage: 'developing', repo: 'app' });
+  assert.equal(await main(['config', 'ABC-1'], deps), 0);
+  const s = JSON.parse(out.pop());
+  assert.equal(s.repo, repo);
+  assert.equal(s.repoName, 'app');
+  assert.equal(s.maxReviewRounds, 3);
+  assert.equal(s.repos, undefined);
+  assert.equal(await main(['config', 'ABC-1', '--repo', 'nope'], deps), 1);
+  assert.match(errs.join(''), /unknown repo nope/);
+  delete process.env.WORKHORSE_CONFIG;
+});
+
+test('cli repos prints the manifest for grooming', async () => {
+  const repo = cliEnv();
+  let out = '';
+  assert.equal(await main(['repos'], { stdout: (x) => { out += x; }, stderr: () => {} }), 0);
+  assert.deepEqual(JSON.parse(out), [{ name: 'app', description: 'd', path: repo, baseBranch: 'dev', testCommand: 'x' }]);
+  delete process.env.WORKHORSE_CONFIG;
 });

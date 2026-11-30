@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { checkCommand } from '../lib/guard.mjs';
 import { ticketFromCwd } from '../lib/ticket.mjs';
-import { loadConfig, projectFor } from '../lib/config.mjs';
+import { loadConfig, ticketSettings } from '../lib/config.mjs';
+import { readStage } from '../lib/stage.mjs';
 
 let input;
 try { input = JSON.parse(readFileSync(0, 'utf8')); } catch { process.exit(0); }
@@ -17,7 +18,7 @@ const protectedBranches = ['main', 'master'];
 const key = ticketFromCwd(cwd);
 if (key) {
   try {
-    const base = projectFor(loadConfig(), key)?.baseBranch;
+    const base = ticketSettings(loadConfig(), key, readStage(key)?.repo)?.baseBranch;
     if (base && !protectedBranches.includes(base)) protectedBranches.push(base);
   } catch { /* no config: defaults only */ }
 }

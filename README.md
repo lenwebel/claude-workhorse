@@ -30,7 +30,7 @@ alias wh='claude --plugin-dir ~/work/uwa/claude-workhorse'
 
 ## Configure
 
-Edit `workhorse.config.json`. Map each Jira project key to a local clone:
+Edit `workhorse.config.json`. List the Jira projects workhorse may work in `projects`, and every repo a ticket can land in under `repos` (the repos manifest). Tickets are not tied to a repo by their project: grooming picks one repo per ticket from the manifest and records it as a `repo:<name>` Jira label. A ticket with no repo label, several, or one for a repo with no `testCommand` is held back and never started. You can set or correct the label yourself; grooming keeps an owner's choice.
 
 | Field | Meaning | Default |
 |---|---|---|
@@ -38,17 +38,20 @@ Edit `workhorse.config.json`. Map each Jira project key to a local clone:
 | `maxParallel` | tickets working towards a PR at once (tickets with an open PR do not count) | `3` |
 | `maxReviewRounds` | review and fix rounds before a ticket is marked blocked | `3` |
 | `copilotWaitMinutes` | how long to wait for a Copilot review each round | `10` |
-| `projects.<KEY>.repo` | absolute path of the local clone | required |
-| `projects.<KEY>.testCommand` | full test suite | required |
-| `projects.<KEY>.baseBranch` | PR target | `main` |
-| `projects.<KEY>.setupCommand` | run in each fresh worktree, with `PORT` set | none |
-| `projects.<KEY>.copyFiles` | files copied from the main clone into each worktree, such as `.env` | `[]` |
-| `projects.<KEY>.runCommand` | starts the app so the tester can try to break it (gets a per-ticket `PORT`) | none |
 | `projects.<KEY>.transitions` | Jira statuses for start and finish | `In Progress` / `In Review` |
+| `repos.<name>.path` | absolute path of the local clone | required |
+| `repos.<name>.description` | what the repo is and which tickets belong there; grooming routes on this, so be concrete | required |
+| `repos.<name>.testCommand` | full test suite; `null` means tickets are never started there | `null` |
+| `repos.<name>.baseBranch` | PR target | `main` |
+| `repos.<name>.setupCommand` | run in each fresh worktree, with `PORT` set | none |
+| `repos.<name>.copyFiles` | files copied from the main clone into each worktree, such as `.env` | `[]` |
+| `repos.<name>.runCommand` | starts the app so the tester can try to break it (gets a per-ticket `PORT`) | none |
+
+`workhorse repos` prints the manifest as grooming sees it. `workhorse config <KEY> --repo <name>` prints one ticket's merged settings; once a ticket is launched, its repo is recorded and `--repo` is not needed.
 
 If a repo's tests share one service (a single local database, fixed ports), set `maxParallel` to `1` until that is solved.
 
-**Trust each target repo once.** Background sessions refuse to start in a folder Claude Code has not trusted. Run `claude` in each repo and accept the trust prompt.
+**Trust each repo in the manifest once.** Background sessions refuse to start in a folder Claude Code has not trusted. Run `claude` in each repo and accept the trust prompt.
 
 **Protect the base branch on GitHub**, with "do not allow bypassing" (`enforce_admins`) on. The agents use your `gh` login, so an admin bypass is their bypass too.
 
@@ -60,8 +63,8 @@ Inside a `wh` session:
 
 | Command | What it does |
 |---|---|
-| `/workhorse:go <JQL or keys>` | Groom the tickets, then run every one with no open questions. One command, no confirmation. Tickets with open questions are listed for you to answer. |
-| `/workhorse:groom <JQL or keys>` | Rewrite tickets into the workhorse template (context, scope, out of scope, testable acceptance criteria, open questions). Adds `agent-groomed`. |
+| `/workhorse:go <JQL or keys>` | Groom the tickets, then run every one with no open questions and exactly one repo. One command, no confirmation. Held-back tickets are listed for you to answer. |
+| `/workhorse:groom <JQL or keys>` | Rewrite tickets into the workhorse template (repo, context, scope, out of scope, testable acceptance criteria, open questions) and label each with its repo. Adds `agent-groomed`. Work that spans repos comes back as an open question proposing one ticket per repo. |
 | `/workhorse:run [JQL]` | Start coordinators for ready tickets. Default: label `agent-ready`, not `agent-working` or `agent-done`, not Done. Skips tickets blocked by unfinished tickets and respects `maxParallel`. |
 
 Labels: `agent-ready` (ready to run) → `agent-working` (a coordinator owns it) → `agent-done` (PR ready; `agent-ready` removed so it is never picked up again).
@@ -104,7 +107,7 @@ A PreToolUse hook blocks `gh pr merge`, force pushes, remote branch deletion and
 
 ## Other CLI commands
 
-Used by the agents, also handy by hand: `workhorse config [KEY]`, `workhorse stage`, `workhorse select`, `workhorse launch <KEY>`, `workhorse setup <KEY>`, `workhorse port <KEY>`, `workhorse reap`, `workhorse pr-threads <url>`, `workhorse pr-reviews <url>`, `workhorse pr-reply <threadId> --body <text>`, `workhorse wait-checks <url>`, `workhorse wait-copilot <url> --since <time>`, `workhorse codex-review <KEY>`. Run `workhorse` with no arguments for usage.
+Used by the agents, also handy by hand: `workhorse config [KEY] [--repo <name>]`, `workhorse repos`, `workhorse stage`, `workhorse select`, `workhorse launch <KEY> --repo <name>`, `workhorse setup <KEY>`, `workhorse port <KEY>`, `workhorse reap`, `workhorse pr-threads <url>`, `workhorse pr-reviews <url>`, `workhorse pr-reply <threadId> --body <text>`, `workhorse wait-checks <url>`, `workhorse wait-copilot <url> --since <time>`, `workhorse codex-review <KEY>`. Run `workhorse` with no arguments for usage.
 
 ## Development
 

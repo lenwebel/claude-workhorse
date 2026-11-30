@@ -47,4 +47,4 @@ Whenever you cannot continue (setup fails, security flags the ticket, an owner q
 
 ## Config
 
-Run `workhorse config KEY` once at the start. It prints this ticket's settings: `baseBranch`, `testCommand`, `runCommand`, `transitions`, `maxReviewRounds`, `copilotWaitMinutes`.
+Run `workhorse config KEY` once at the start. It prints this ticket's settings for the repo it was launched in: `repoName`, `baseBranch`, `testCommand`, `runCommand`, `transitions`, `maxReviewRounds`, `copilotWaitMinutes`.
