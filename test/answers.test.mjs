@@ -135,4 +135,7 @@ test('a queued answer is dropped when the ticket moves on or new questions are a
   writeAnswer('ABC-1', 'fresh');
   assert.equal(await main(['stage', 'ABC-1', 'blocked', '--action', 'still waiting'], io()), 0);
   assert.equal(takeAnswer('ABC-1'), 'fresh', 'a plain blocked update keeps the answer');
+  writeAnswer('ABC-1', 'kept');
+  assert.equal(await main(['stage', 'ABC-1', 'devloping'], io()), 2);
+  assert.equal(takeAnswer('ABC-1'), 'kept', 'a mistyped stage does not eat the answer');
 });

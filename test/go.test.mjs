@@ -9,7 +9,7 @@ function fakeInteractive(status = 0) {
   fn.calls = calls;
   return fn;
 }
-const quiet = { stdout: () => {}, stderr: () => {} };
+const quiet = { stdout: () => {}, stderr: () => {}, cwd: () => '/' };
 
 test('go starts an interactive claude session with the plugin and /workhorse:go', async () => {
   const interactive = fakeInteractive();
@@ -31,4 +31,25 @@ test('go with no tickets leaves the default query to the skill', async () => {
 
 test('go returns claude exit status', async () => {
   assert.equal(await main(['go', 'ABC-1'], { ...quiet, interactive: fakeInteractive(5) }), 5);
+});
+
+test('go inside a repo from the manifest works that repo only, unless --all', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'wh-go-'));
+  const shop = join(dir, 'shop');
+  mkdirSync(join(shop, 'src'), { recursive: true });
+  writeFileSync(join(dir, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { shop: { path: shop, description: 'd', tracker: 'github', testCommand: 'x' } } }));
+  process.env.WORKHORSE_CONFIG = join(dir, 'c.json');
+  const interactive = fakeInteractive();
+  await main(['go'], { ...quiet, cwd: () => join(shop, 'src'), interactive });
+  assert.equal(interactive.calls[0].at(-1), '/workhorse:go shop');
+  await main(['go', '--all'], { ...quiet, cwd: () => shop, interactive });
+  assert.equal(interactive.calls[1].at(-1), '/workhorse:go');
+  await main(['go'], { ...quiet, cwd: () => dir, interactive });
+  assert.equal(interactive.calls[2].at(-1), '/workhorse:go');
+  await main(['go', 'ABC-1'], { ...quiet, cwd: () => shop, interactive });
+  assert.equal(interactive.calls[3].at(-1), '/workhorse:go ABC-1');
+  delete process.env.WORKHORSE_CONFIG;
 });

@@ -65,7 +65,7 @@ If a repo's tests share one service (a single local database, fixed ports), set 
 
 ## Use
 
-From any terminal, `workhorse go` opens a Claude session with the plugin loaded and permission prompts off (`--dangerously-skip-permissions`, as the coordinators also run) and runs `/workhorse:go` on your To Do tickets in the open sprint and your open issues in GitHub-tracked repos, highest priority first. Name a project or repo to narrow that (`workhorse go ABC`, `workhorse go web-app`), pass keys (`workhorse go ABC-12 web-app-42`) or a JQL query to work other tickets, or set `goJql` in the config to change the Jira default. Stay in it to watch, or exit; the coordinators keep running in the background.
+From any terminal, `workhorse go` opens a Claude session with the plugin loaded and permission prompts off (`--dangerously-skip-permissions`, as the coordinators also run) and runs `/workhorse:go` on your To Do tickets in the open sprint and your open issues in GitHub-tracked repos, highest priority first. Run it inside a repo from the manifest and it works that repo only (its GitHub issues, or its `repo:` labelled Jira tickets); add `--all` for everything. Name a project or repo to narrow it from anywhere (`workhorse go ABC`, `workhorse go web-app`), pass keys (`workhorse go ABC-12 web-app-42`) or a JQL query to work other tickets, or set `goJql` in the config to change the Jira default. Stay in it to watch, or exit; the coordinators keep running in the background.
 
 Inside a `wh` session:
 

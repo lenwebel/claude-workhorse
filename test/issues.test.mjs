@@ -156,11 +156,13 @@ test('ownerCommentsSince keeps only the owner\'s own new comments, not workhorse
     ], [
       { user: { login: 'someone' }, created_at: '2026-11-30T02:00:00Z', body: 'do it', html_url: 'u2' },
       { user: { login: 'me' }, created_at: '2026-11-30T03:00:00Z', body: 'Blue.', html_url: 'u3' },
+      { user: { login: 'me' }, created_at: '2026-11-30T01:00:00Z', body: 'Same second.', html_url: 'u4' },
     ]]) };
   });
-  const got = ownerCommentsSince({ number: 4, path: '/s', run, since: '2026-11-30T01:00:00Z' });
-  assert.deepEqual(got, [{ author: 'me', url: 'u3', body: 'Blue.', createdAt: '2026-11-30T03:00:00Z' }]);
-  assert.ok(run.calls[1].args.includes('repos/{owner}/{repo}/issues/4/comments?since=2026-11-30T01:00:00Z'));
+  const got = ownerCommentsSince({ number: 4, path: '/s', run, since: '2026-11-30T01:00:00.600Z' });
+  assert.deepEqual(got.map((c) => c.url), ['u3', 'u4']);
+  assert.deepEqual(got[0], { author: 'me', url: 'u3', body: 'Blue.', createdAt: '2026-11-30T03:00:00Z' });
+  assert.ok(run.calls[1].args.includes('repos/{owner}/{repo}/issues/4/comments?since=2026-11-30T01:00:00.600Z'));
 });
 
 describeCli();

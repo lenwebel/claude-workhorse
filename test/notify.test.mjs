@@ -26,7 +26,7 @@ test('with terminal-notifier, a click opens the answer prompt for the ticket in 
   assert.equal(arg('-title'), 'ABC-12 needs you');
   assert.equal(arg('-message'), 'Which colour?');
   assert.equal(arg('-group'), 'workhorse-ABC-12');
-  assert.match(arg('-execute'), /do script "\/p\/wh\/bin\/workhorse answer ABC-12"/);
+  assert.match(arg('-execute'), /do script \(quoted form of "\/p\/wh\/bin\/workhorse"\) & " answer ABC-12"/);
   assert.match(arg('-execute'), /tell application "Terminal" to activate/);
 });
 
@@ -47,9 +47,11 @@ test('the message counts numbered questions and leads with the first', () => {
   assert.match(why.args[1], /^display notification "setup failed"/);
 });
 
-test('an unsafe plugin path falls back to workhorse on PATH', () => {
+test('a plugin path with spaces is quoted; one with quotes falls back to workhorse on PATH', () => {
+  const spaced = blockedNotification('ABC-1', blocked, found('/x/terminal-notifier'), '/Users/me/My Tools/wh');
+  assert.match(spaced.args[spaced.args.indexOf('-execute') + 1], /do script \(quoted form of "\/Users\/me\/My Tools\/wh\/bin\/workhorse"\) & " answer ABC-1"/);
   const cmd = blockedNotification('ABC-1', blocked, found('/x/terminal-notifier'), '/p/my "wh"');
-  assert.match(cmd.args[cmd.args.indexOf('-execute') + 1], /do script "workhorse answer ABC-1"/);
+  assert.match(cmd.args[cmd.args.indexOf('-execute') + 1], /do script "workhorse" & " answer ABC-1"/);
 });
 
 test('a question that starts with a dash is not read as a terminal-notifier flag', () => {
