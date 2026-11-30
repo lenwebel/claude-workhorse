@@ -16,6 +16,7 @@
 - Every external process (`claude`, `gh`, `git`, `codex`, `osascript`) is called through an injected `run(cmd, args, opts) => {status, stdout, stderr}` so tests never spawn real processes. Default implementation wraps `child_process.spawnSync`.
 - Any `codex` invocation must have stdin closed (`input: ''` / `</dev/null`) and a timeout (900 s). It hangs forever otherwise.
 - Stage files live in `$WORKHORSE_HOME/runs/<KEY>.json`, `WORKHORSE_HOME` defaulting to `~/.workhorse`. Writes are atomic (write temp file, then rename).
+- The `workhorse` CLI is on PATH in two ways: sessions get `<plugin root>/bin` prepended to `PATH` by `buildLaunch`; the owner's terminal gets it via `npm link` in the repo (Task 2 and README).
 - Config path: `$WORKHORSE_CONFIG`, else `<plugin root>/workhorse.config.json`. The real config is gitignored; `workhorse.config.example.json` is committed.
 - Defaults (verbatim from spec): `readyLabel: "agent-ready"`, `maxParallel: 3`, `maxReviewRounds: 3`, `copilotWaitMinutes: 10`, `transitions: { start: "In Progress", done: "In Review" }`.
 - Agents never merge PRs, never push to the base branch, never force-push, never delete remote branches. The guard hook enforces this; nothing else is locked down.
@@ -25,7 +26,7 @@
 ## Review Focus
 
 1. Guard bypass through command shapes: `git push origin HEAD:main`, `git push -f`, `--force-with-lease`, `git push origin +feature`, `git push origin :feature`, `git push --delete origin x`, chained `cd repo && git push origin main`, bare `git push` while on `main`. All must be denied; `git push -u origin ABC-1` must be allowed. Tests in Task 5.
-2. Re-running `/workhorse-run` while tickets are mid-flight must not relaunch them, and a ticket whose stage file says `blocked` with no PR still counts against the cap. Tests in Task 3.
+2. Re-running `/workhorse:run` while tickets are mid-flight must not relaunch them, and a ticket whose stage file says `blocked` with no PR still counts against the cap. Tests in Task 3.
 3. A corrupt or half-written stage file must not crash `status`, `select` or `reap`; it is reported and skipped. Tests in Task 2.
 4. `claude agents --json` failing, or two sessions sharing a ticket name (a rerun), must leave `status` usable: show stage data with session `unknown`, and match the most recently started session. Tests in Task 6.
 5. `setup` when a `copyFiles` entry is missing from the main checkout: warn and continue, never fail the ticket. Tests in Task 4.
@@ -55,8 +56,8 @@ hooks/guard.mjs                PreToolUse entry
 hooks/notify.mjs               Notification entry
 hooks/on-stop.mjs              Stop entry
 agents/*.md                    coordinator, security, groomer, developer, tester, reviewer
-skills/workhorse-run/SKILL.md
-skills/workhorse-groom/SKILL.md
+skills/run/SKILL.md            invoked as /workhorse:run
+skills/groom/SKILL.md          invoked as /workhorse:groom
 test/*.test.mjs                one per lib module
 docs/spike-findings.md         Task 1 output
 README.md
@@ -72,7 +73,7 @@ Throwaway. Nothing from this task ships except `docs/spike-findings.md` and `lib
 - Create: `docs/spike-findings.md`, `lib/constants.mjs`
 
 - [ ] **Step 1: Minimal plugin.** In `$SCRATCH/wh-plugin/` create `.claude-plugin/plugin.json` (`{"name":"workhorse","version":"0.0.0"}`), `agents/coordinator.md` (frontmatter `name: coordinator`, prompt: "Reply PONG, then run `pwd` and ask the user one question and wait."), and `hooks/hooks.json` with a `Notification` hook and a `PreToolUse` hook on `Bash` that both append their stdin JSON to `$SCRATCH/hook.log`, the PreToolUse one denying any command containing `DENYME`.
-- [ ] **Step 2: Launch.** From `$SCRATCH/wh-spike`: `WORKHORSE_TICKET=SPK-1 claude --bg -n SPK-1 -w SPK-1 --plugin-dir $SCRATCH/wh-plugin --agent workhorse:coordinator --permission-mode bypassPermissions "start"`. Record: the agent name `--agent` accepted (try `coordinator` if `workhorse:coordinator` fails), the worktree path the session runs in (`claude logs SPK-1` shows `pwd`), and whether `WORKHORSE_TICKET` is visible in the session (`echo $WORKHORSE_TICKET` via attach).
+- [ ] **Step 2: Launch.** From `$SCRATCH/wh-spike`: `WORKHORSE_TICKET=SPK-1 claude --bg -n SPK-1 -w SPK-1 --plugin-dir $SCRATCH/wh-plugin --agent workhorse:coordinator --permission-mode bypassPermissions "start"`. Record: the agent name `--agent` accepted (try `coordinator` if `workhorse:coordinator` fails), the worktree path the session runs in (`claude logs SPK-1` shows `pwd`), the branch it is on (expected `worktree-SPK-1`) and the commit it started from (remote default branch or local `HEAD`), whether `WORKHORSE_TICKET` is visible in the session (`echo $WORKHORSE_TICKET` via attach), and whether a `PATH` set in the launching environment reaches the session's Bash tool. Also add a `skills/ping/SKILL.md` to the plugin and record the slash command that invokes it (expected `/workhorse:ping`).
 - [ ] **Step 3: Blocked state.** `claude agents --json` shows the session with `"state": "blocked"` while it waits; `$SCRATCH/hook.log` has a Notification entry. Record the exact JSON fields present (`id`, `name`, `state`, `cwd`, `startedAt`).
 - [ ] **Step 4: Guard in bypass mode.** Attach, ask it to run `echo DENYME`. Expected: denied by the hook despite `bypassPermissions`.
 - [ ] **Step 5: Atlassian MCP.** Attach, ask it to call the Atlassian `atlassianUserInfo` tool. Record which connector served it (claude.ai Atlassian vs local `atlassian`).
@@ -80,8 +81,8 @@ Throwaway. Nothing from this task ships except `docs/spike-findings.md` and `lib
 - [ ] **Step 7: Codex in a worktree.** In the SPK-1 worktree make a one-line change on a branch, run `perl -e 'alarm 900; exec @ARGV' codex review --base main </dev/null`. Record the output shape (plain text vs structured, where findings start).
 - [ ] **Step 8: GitHub threads.** On any repo with a PR that has a review comment (or a throwaway PR on a scratch GitHub repo the owner nominates), confirm this query returns threads with `id`, `isResolved`, `comments.nodes[0].{author.login,body,path,line}`:
   `gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{author{login} body path line}}}}}}}' -F o=... -F r=... -F n=...`
-  and that `resolveReviewThread(input:{threadId})` and `addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId, body})` mutations succeed. Record Copilot's author login (expected `copilot-pull-request-reviewer` or similar).
-- [ ] **Step 9: Write findings.** `docs/spike-findings.md`: one section per step with the recorded value. `lib/constants.mjs` exports `COORDINATOR_AGENT` (the accepted agent name), `COPILOT_LOGINS` (array), `SELF_STOP_WORKS` (boolean). Clean up: `claude rm SPK-1`.
+  and that `resolveReviewThread(input:{threadId})` and `addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId, body})` mutations succeed. Record Copilot's author login (expected `copilot-pull-request-reviewer` or similar), and that `gh api repos/<o>/<r>/pulls/<n>/reviews` lists Copilot's review (with its `body` and `state`) even when it left no inline threads. Also run `gh pr checks <n> --json name,state,bucket` immediately after creating a PR and record what it returns before checks register (expected: empty array or a "no checks reported" error).
+- [ ] **Step 9: Write findings.** `docs/spike-findings.md`: one section per step with the recorded value. `lib/constants.mjs` exports `COORDINATOR_AGENT` (the accepted agent name), `COPILOT_LOGINS` (array), `SELF_STOP_WORKS` (boolean). If the skill command is not `/workhorse:<name>`, update every skill reference in this plan before Task 2. Clean up: `claude rm SPK-1`.
 - [ ] **Step 10: Commit**
 
 ```bash
@@ -121,7 +122,7 @@ git commit -m "docs: record spike findings for background sessions, hooks, codex
   - `cli stage sets fields`: `main(['stage','ABC-1','testing','--action','ran suite','--round','2','--pr','https://gh/pr/1'])` returns 0 and `readStage` shows all four values.
 - [ ] **Step 3: Run tests, expect failure.** `npm test` -> FAIL (modules not found). Create `package.json` first (`"type":"module"`, `"scripts":{"test":"node --test"}`, `"bin":{"workhorse":"bin/workhorse"}`, `"engines":{"node":">=22"}`).
 - [ ] **Step 4: Implement** `lib/run.mjs`, `lib/config.mjs`, `lib/stage.mjs`, `lib/cli.mjs` (dispatch table keyed by subcommand; unknown subcommand prints usage and returns 2), `bin/workhorse` (chmod +x). Plugin manifest `{"name":"workhorse","version":"0.1.0","description":"Agent team for Jira tickets"}`. `.gitignore`: `workhorse.config.json`, `node_modules/`. Example config mirrors the spec's config block.
-- [ ] **Step 5: Run tests, expect pass.** `npm test` -> all pass.
+- [ ] **Step 5: Run tests, expect pass.** `npm test` -> all pass. Then `npm link` and `workhorse stage TEST-1 queued && workhorse stage TEST-1 done` from another directory succeeds (clean up with `rm $WORKHORSE_HOME/runs/TEST-1.json`).
 - [ ] **Step 6: Commit** `feat: scaffold plugin, config loader and stage store`
 
 ---
@@ -135,14 +136,14 @@ git commit -m "docs: record spike findings for background sessions, hooks, codex
 
 **Interfaces:**
 - Consumes: `projectFor`, `countsTowardCap`, `listStages` (Task 2)
-- Produces: `selectTickets({tickets: Ticket[], stages: Stage[], config: Config}) => {launch: string[], skipped: {key: string, reason: string}[]}` where `Ticket = {key: string, blockedBy: {key: string, done: boolean}[]}`. Reasons are exactly: `'unmapped project'`, `'already running'`, `'blocked by <KEY>'` (first unfinished blocker), `'parallel limit reached'`. Input order is preserved; filters apply in the order listed.
+- Produces: `selectTickets({tickets: Ticket[], stages: Stage[], config: Config}) => {launch: string[], skipped: {key: string, reason: string}[]}` where `Ticket = {key: string, blockedBy: {key: string, done: boolean}[]}`. Reasons are exactly: `'unmapped project'`, `'already done'` (stage `done`), `'already running'`, `'blocked by <KEY>'` (first unfinished blocker), `'parallel limit reached'`. Input order is preserved; filters apply in the order listed.
 - CLI: `workhorse select` reads `Ticket[]` JSON on stdin, prints the result JSON on stdout.
 
 - [ ] **Step 1: Failing tests** (`test/select.test.mjs`):
   - `launches up to the cap`: 5 mapped tickets, no stages, `maxParallel 3` -> `launch` is the first 3, the other 2 skipped `'parallel limit reached'`.
   - `running tickets count and are not relaunched` (Review Focus 2): stages `ABC-1 developing` and `ABC-2 blocked` (no PR); tickets `ABC-1, ABC-2, ABC-3, ABC-4` -> `launch` deep-equals `['ABC-3']`; `ABC-1`, `ABC-2` skipped `'already running'`; `ABC-4` skipped `'parallel limit reached'`.
   - `tickets with open PRs do not count`: three stages `pr-review` with `prUrl` set -> a new ticket launches.
-  - `a done stage does not block a rerun of the same key`: stage `ABC-1 done`, ticket `ABC-1` -> launched.
+  - `done tickets are never relaunched`: stage `ABC-1 done`, ticket `ABC-1` -> skipped `'already done'`, does not consume a slot. (The Jira side is covered by Task 9 removing `agent-ready` and adding `agent-done` at completion, so tickets do not match again after `cleanup` deletes the stage file.)
   - `blocked by unfinished ticket`: `blockedBy:[{key:'ABC-9',done:false}]` -> skipped `'blocked by ABC-9'`; with `done:true` -> launched.
   - `unmapped project`: `XYZ-1` -> skipped `'unmapped project'`, does not consume a slot.
 - [ ] **Step 2: Run, expect FAIL.** `node --test test/select.test.mjs`
@@ -164,16 +165,20 @@ git commit -m "docs: record spike findings for background sessions, hooks, codex
 - Produces:
   - `portFor(key: string) => number`: `4000 + (fnv1a32(key.toUpperCase()) % 1000)`.
   - `buildBrief(key: string) => string`: exactly `Work Jira ticket ${key}. Follow your coordinator instructions.`
-  - `buildLaunch({key, project, pluginDir}) => {cmd: 'claude', args: string[], cwd: string, env: Record<string,string>}` with `args` = `['--bg','-n',key,'-w',key,'--plugin-dir',pluginDir,'--agent',COORDINATOR_AGENT,'--permission-mode','bypassPermissions',buildBrief(key)]`, `cwd = project.repo`, `env` adds `WORKHORSE_TICKET=key`, `WORKHORSE_HOME`, `WORKHORSE_CONFIG`.
-  - `runSetup({key, project, worktree, run, log}) => {copied: string[], missing: string[], setupStatus: number|null, port: number}`: copies each `copyFiles` entry from `project.repo` to `worktree` (creating parent dirs), logs `warning: <file> not found in <repo>, skipped` for missing ones, then runs `setupCommand` via `sh -c` in `worktree` with `PORT` set (null status when no command).
-  - CLI: `workhorse launch <KEY>` (writes stage `queued`, runs `buildLaunch`, prints the session id from stdout, non-zero exit if `claude` fails), `workhorse setup <KEY>` (worktree = `process.cwd()`; writes stage `setup`; exit = setup status), `workhorse port <KEY>`.
+  - `buildLaunch({key, project, pluginDir}) => {cmd: 'claude', args: string[], cwd: string, env: Record<string,string>}` with `args` = `['--bg','-n',key,'-w',key,'--plugin-dir',pluginDir,'--agent',COORDINATOR_AGENT,'--permission-mode','bypassPermissions',buildBrief(key)]`, `cwd = project.repo`, `env` adds `WORKHORSE_TICKET=key`, `WORKHORSE_HOME`, `WORKHORSE_CONFIG`, and `PATH = <pluginDir>/bin:<current PATH>`.
+  - `claimTicket({key, config}) => {ok: true} | {ok: false, reason: string}`: under an exclusive lock (`mkdir $WORKHORSE_HOME/run.lock`, retry every 200 ms for up to 10 s, always removed in `finally`), re-reads stage files, refuses with `'already running'` / `'already done'` / `'parallel limit reached'` using the same rules as `selectTickets`, otherwise writes stage `queued`. Two concurrent runs therefore cannot both claim a ticket or exceed the cap.
+  - `runSetup({key, project, worktree, run, log}) => {copied: string[], missing: string[], setupStatus: number|null, port: number}`: first, if the worktree branch has no commits of its own, runs `git fetch origin <baseBranch>`, `git reset --hard origin/<baseBranch>` and `git branch -m <key>`, so the branch is named after the ticket and starts from the configured base whatever Claude Code chose; then copies each `copyFiles` entry from `project.repo` to `worktree` (creating parent dirs), logs `warning: <file> not found in <repo>, skipped` for missing ones, then runs `setupCommand` via `sh -c` in `worktree` with `PORT` set (null status when no command).
+  - CLI: `workhorse launch <KEY>` (`claimTicket`, refusing with the reason and exit 3 if not ok; runs `buildLaunch`; prints the session id from stdout; if `claude` fails, `removeStage(key)` and exit 1 so the ticket can be retried), `workhorse setup <KEY>` (worktree = `process.cwd()`; writes stage `setup`; exit = setup status), `workhorse port <KEY>`.
 
 - [ ] **Step 1: Failing tests** (`test/launch.test.mjs`):
   - `portFor is stable and in range`: same key twice equal, `'abc-1'` equals `'ABC-1'`, 200 generated keys all within `[4000, 4999]`.
   - `buildLaunch args`: deep-equals the array above for `ABC-1`, `cwd` is the repo, `env.WORKHORSE_TICKET === 'ABC-1'`.
   - `runSetup copies files and runs setup with PORT`: fake `run` records calls; `.env` copied; call is `sh -c <setupCommand>` with `env.PORT === String(portFor('ABC-1'))` and `cwd === worktree`.
   - `missing copy file warns and continues` (Review Focus 5): `copyFiles:['.env','.env.local']`, only `.env` exists -> `missing` deep-equals `['.env.local']`, log contains the warning, setup still ran.
-  - `cli launch reports claude failure`: fake run returns status 1 -> exit code 1, stage file still `queued`.
+  - `cli launch cleans up on claude failure`: fake run returns status 1 -> exit code 1, no stage file left, a second `launch` is not refused.
+  - `claimTicket refuses a second claim`: two claims for `ABC-1` -> second `{ok:false, reason:'already running'}`; with `maxParallel 1`, claims for `ABC-1` then `ABC-2` -> second refused `'parallel limit reached'`.
+  - `claimTicket releases the lock on error`: force `writeStage` to throw once; a following claim succeeds.
+  - `runSetup renames branch and resets to base`: fake run reports zero commits ahead -> calls include `git reset --hard origin/main` and `git branch -m ABC-1`; with commits ahead (a resumed session) -> neither is called.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement** `lib/launch.mjs` and the three subcommands.
 - [ ] **Step 4: Run, expect PASS.**
@@ -189,12 +194,12 @@ git commit -m "docs: record spike findings for background sessions, hooks, codex
 
 **Interfaces:**
 - Produces:
-  - `checkCommand(command: string, {currentBranch: string|null, protectedBranches: string[]}) => {deny: false} | {deny: true, reason: string}`. Splits on `&&`, `||`, `;`, `|` and newlines; checks each segment.
+  - `checkCommand(command: string, {currentBranch: string|null, protectedBranches: string[]}) => {deny: false} | {deny: true, reason: string}`. Splits on `&&`, `||`, `;`, `|` and newlines; checks each segment. A segment is a git command when its first word is `git` (after any `VAR=value` prefixes); git's global options (`-C <path>`, `-c <k=v>`, `--git-dir[=]`, `--work-tree[=]`, `--namespace[=]`, `--no-pager`, `-P`, `--bare`, `--no-replace-objects`, `--literal-pathspecs`) are skipped to find the subcommand. A `push` segment the parser cannot classify (unbalanced quotes, `$(...)` or backticks in its arguments) is denied with reason `unparseable push`.
   - `hooks/guard.mjs`: reads PreToolUse JSON from stdin (`tool_name`, `tool_input.command`, `cwd`); protected branches = `['main','master']` plus the project `baseBranch` when `WORKHORSE_TICKET` resolves via config; current branch from `git -C <cwd> rev-parse --abbrev-ref HEAD`. On deny prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":<reason>}}` and exits 0; otherwise prints nothing.
   - `hooks/hooks.json`: `PreToolUse` matcher `Bash` -> `node ${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs`. (Notification and Stop entries are added in Task 6.)
 
 - [ ] **Step 1: Failing tests** (`test/guard.test.mjs`, Review Focus 1), opts `{currentBranch:'ABC-1', protectedBranches:['main','master']}` unless stated:
-  - denied: `gh pr merge 12 --squash`; `git push origin main`; `git push origin HEAD:main`; `git push origin HEAD:refs/heads/main`; `git push -f origin ABC-1`; `git push --force-with-lease`; `git push origin +ABC-1`; `git push origin :old-branch`; `git push --delete origin old-branch`; `git push origin -d old-branch`; `cd repo && git push origin main`; `git push` with `currentBranch:'main'`; `git push origin` with `currentBranch:'main'`.
+  - denied: `gh pr merge 12 --squash`; `git push origin main`; `git push origin HEAD:main`; `git push origin HEAD:refs/heads/main`; `git push -f origin ABC-1`; `git push --force-with-lease`; `git push origin +ABC-1`; `git push origin :old-branch`; `git push --delete origin old-branch`; `git push origin -d old-branch`; `cd repo && git push origin main`; `git push` with `currentBranch:'main'`; `git push origin` with `currentBranch:'main'`; `git -C . push --force origin ABC-1`; `git -c push.default=current push origin main`; `GIT_TRACE=1 git push -f`; `git --no-pager push origin HEAD:main`; `git push origin $(git branch --show-current):main`.
   - allowed: `git push -u origin ABC-1`; `git push`; `git status && git log`; `echo "git push origin main"` (quoted text, not a command: only treat a segment as a push when its first two words are `git push`, after stripping leading `cd ... &&` handled by splitting); `gh pr create --fill`.
   - each denial's `reason` names the rule (`merge`, `force push`, `delete remote branch`, `push to protected branch`).
 - [ ] **Step 2: Run, expect FAIL.**
@@ -252,7 +257,9 @@ git commit -m "docs: record spike findings for background sessions, hooks, codex
   - `listOpenThreads(prUrl, run) => Thread[]`, `Thread = {id, author, isCopilot: boolean, path, line, body}`, unresolved only, using the GraphQL query recorded in Task 1.
   - `replyAndResolve(threadId, body, run) => void`: reply mutation then resolve mutation; throws with `stderr` if either fails.
   - `codexReview({base, prUrl, cwd, run}) => {output: string, posted: boolean}`: runs `codex review --base <base>` with `input: ''`, `timeout: 900000`, `cwd`; posts `## Codex review\n\n<output>` via `gh pr comment <prUrl> --body-file -` (body on stdin); empty output posts `## Codex review\n\nNo findings.`; non-zero codex exit returns `posted: false` and the stderr as `output`.
-  - CLI: `workhorse pr-threads <prUrl>` prints `Thread[]` JSON; `workhorse pr-reply <threadId> --body <text>`; `workhorse codex-review <KEY>` (base from config, PR from stage file; writes `lastAction`).
+  - `listReviews(prUrl, run) => Review[]`, `Review = {id, author, isCopilot: boolean, state, body, submittedAt}` via `gh api repos/<o>/<r>/pulls/<n>/reviews`. Lets the coordinator tell "Copilot reviewed with no inline comments" from "Copilot has not reviewed yet", and passes review-level bodies to triage.
+  - `waitForChecks(prUrl, {run, sleep, registerTimeoutMs = 300000, pollMs = 15000}) => 'green' | 'failed' | 'no-checks'`: polls `gh pr checks <url> --json name,state,bucket` until at least one check is listed (an empty list or "no checks reported" error means not registered yet) or the register timeout passes (`'no-checks'`); then polls until no check has bucket `pending`; `'failed'` if any bucket is `fail` or `cancel`, else `'green'`. `sleep` is injected for tests.
+  - CLI: `workhorse pr-threads <prUrl>` prints `Thread[]` JSON; `workhorse pr-reviews <prUrl>` prints `Review[]` JSON; `workhorse wait-checks <prUrl>` prints the result word (exit 0 green or no-checks, 1 failed); `workhorse pr-reply <threadId> --body <text>`; `workhorse codex-review <KEY>` (base from config, PR from stage file; writes `lastAction`).
 
 - [ ] **Step 1: Failing tests** (`test/github.test.mjs`) with a fake `run` returning canned `gh` JSON:
   - `parsePrUrl` happy path and rejects `https://github.com/o/r/issues/3`.
@@ -261,6 +268,10 @@ git commit -m "docs: record spike findings for background sessions, hooks, codex
   - `codexReview posts no-findings body for empty output`.
   - `codexReview does not post on codex failure`.
   - `replyAndResolve throws when resolve fails`.
+  - `listReviews flags Copilot review with no threads`: canned reviews response with one Copilot review (`state: 'COMMENTED'`, body text) -> one review, `isCopilot` true, body kept.
+  - `waitForChecks tolerates checks not registered yet`: fake `gh` returns "no checks reported" twice, then one pending, then one pass -> `'green'`, `sleep` called 3 times.
+  - `waitForChecks gives up registering`: always "no checks reported", `registerTimeoutMs 30000`, `pollMs 15000` -> `'no-checks'`.
+  - `waitForChecks reports failure`: one `fail` bucket -> `'failed'`.
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS.**
@@ -292,7 +303,7 @@ Required content per agent:
 ### Task 9: Coordinator agent and the run and groom skills
 
 **Files:**
-- Create: `agents/coordinator.md`, `skills/workhorse-run/SKILL.md`, `skills/workhorse-groom/SKILL.md`
+- Create: `agents/coordinator.md`, `skills/run/SKILL.md`, `skills/groom/SKILL.md`
 
 **Interfaces:**
 - Consumes: CLI subcommands from Tasks 2 to 7, agents from Task 8, Atlassian MCP tools (connector per spike).
@@ -303,24 +314,24 @@ Coordinator prompt must encode the spec's flow as numbered steps, each starting 
 3. Plan ordered tasks (`planning`). Questions: batch, post as a Jira comment, ask in session, wait; after the answer, post Q&A to Jira.
 4. One **developer** at a time per task (`developing`).
 5. **tester** (`testing`); defects back to a developer.
-6. `git push -u origin $KEY`; `gh pr create --base <baseBranch>` with summary, acceptance-criteria evidence and Jira link; `workhorse stage $KEY pr-review --pr <url>`.
-7. Rounds up to `maxReviewRounds` (`--round n`): `workhorse codex-review $KEY`; if Copilot auto-review is enabled (any Copilot thread or review exists, else wait up to `copilotWaitMinutes` polling `workhorse pr-threads` every minute, then carry on); `gh pr checks <url> --watch`; **reviewer** triage; developer fixes `FIX` items; push; `workhorse pr-reply` on every Copilot thread (fixed with commit SHA, or declined with the one-line reason). Exit when CI green and no `FIX` items. Cap hit = blocked.
-8. Transition Jira to `transitions.done`, remove `agent-working`, comment with PR link and summary; `workhorse stage $KEY done`; end the turn.
+6. `git push -u origin HEAD` (the branch is `$KEY`, renamed by `workhorse setup`); `gh pr create --base <baseBranch>` with summary, acceptance-criteria evidence and Jira link; `workhorse stage $KEY pr-review --pr <url>`.
+7. Rounds up to `maxReviewRounds` (`--round n`): `workhorse codex-review $KEY`; Copilot: poll `workhorse pr-reviews <url>` every minute until a Copilot review newer than the latest push exists, or `copilotWaitMinutes` pass (then carry on without it); `workhorse wait-checks <url>` (`green` / `failed` / `no-checks`; `no-checks` means the repo has no CI and is treated as green, not as a failure); **reviewer** triage of Codex text, Copilot review bodies and open threads, and failed check logs; developer fixes `FIX` items; push; `workhorse pr-reply` on every Copilot thread (fixed with commit SHA, or declined with the one-line reason). Exit when CI green and no `FIX` items. Cap hit = blocked.
+8. Transition Jira to `transitions.done`, remove `agent-working` and `agent-ready`, add `agent-done`, comment with PR link and summary; `workhorse stage $KEY done`; end the turn.
 - Blocked anywhere: `workhorse stage $KEY blocked --action "<why>"`, Jira comment, ask in session, wait.
 - Rules: subagents never ask the owner; never merge; any Jira content read after the snapshot (new comments, answers posted there) goes through **security** before use; Australian English, no em dashes.
 
-`workhorse-run` skill (`$ARGUMENTS` = optional JQL; default `labels = "<readyLabel>" AND labels != "agent-working" AND statusCategory != Done`):
+`run` skill, invoked as `/workhorse:run` (`$ARGUMENTS` = optional JQL; default `labels = "<readyLabel>" AND labels not in ("agent-working", "agent-done") AND statusCategory != Done`):
 1. `workhorse reap`.
 2. Search Jira via MCP; for each issue collect `blockedBy` from "is blocked by" links with `done = statusCategory == Done`.
 3. Pipe `Ticket[]` to `workhorse select`; report `skipped` with reasons.
-4. For each `launch` key: transition to `transitions.start`, add label `agent-working`, then `workhorse launch <KEY>`. If launch fails, revert the label and say so.
+4. For each `launch` key: `workhorse launch <KEY>` first (it claims the ticket atomically). Exit 3 = refused, report the reason and move on. Exit 0 = transition to `transitions.start` and add label `agent-working`. Exit 1 = launch failed, Jira untouched, report it.
 5. Print `workhorse status`.
 
-`workhorse-groom` skill (`$ARGUMENTS` = JQL or keys): for each ticket run **groomer**, replace the description with its output, add label `agent-groomed`. Never add `agent-ready`. Report the tickets touched with links.
+`groom` skill, invoked as `/workhorse:groom` (`$ARGUMENTS` = JQL or keys): for each ticket run **groomer**, replace the description with its output, add label `agent-groomed`. Never add `agent-ready`. Report the tickets touched with links.
 
 - [ ] **Step 1: Add `--snapshot-file` test, run, expect FAIL; implement; run, expect PASS.**
 - [ ] **Step 2: Write the three files.**
-- [ ] **Step 3: Verify skills load.** `claude --plugin-dir . -p "What does the workhorse-run skill do? One line." </dev/null` describes it.
+- [ ] **Step 3: Verify skills load.** `claude --plugin-dir . -p "What does the /workhorse:run skill do? One line." </dev/null` describes it.
 - [ ] **Step 4: Commit** `feat: coordinator agent and run and groom skills`
 
 ---
@@ -332,11 +343,11 @@ Needs from the owner: one target repo with a GitHub remote and CI, its entry in 
 **Files:**
 - Create: `README.md`
 
-- [ ] **Step 1: Groom.** `/workhorse-groom <KEY>` rewrites the description and adds `agent-groomed`. Owner verifies and labels `agent-ready`.
-- [ ] **Step 2: Run.** `/workhorse-run` launches the ticket; `workhorse status` shows it `setup` or later; Jira shows In Progress and `agent-working`.
+- [ ] **Step 1: Groom.** `/workhorse:groom <KEY>` rewrites the description and adds `agent-groomed`. Owner verifies and labels `agent-ready`.
+- [ ] **Step 2: Run.** `/workhorse:run` launches the ticket; `workhorse status` shows it `setup` or later; Jira shows In Progress and `agent-working`.
 - [ ] **Step 3: Watch and step in.** `claude attach <KEY>`, type a message, detach. The session continues.
-- [ ] **Step 4: Rerun is a no-op.** `/workhorse-run` again reports `<KEY>` skipped `already running`.
-- [ ] **Step 5: Finish.** PR exists with a `## Codex review` comment, Copilot threads (if any) replied and resolved, CI green, Jira In Review with PR link comment, stage `done`, session stopped (or reaped by `workhorse status`).
+- [ ] **Step 4: Rerun is a no-op.** `/workhorse:run` again reports `<KEY>` skipped `already running`.
+- [ ] **Step 5: Finish.** PR exists with a `## Codex review` comment, Copilot threads (if any) replied and resolved, CI green, Jira In Review with PR link comment and labels `agent-done` (no `agent-ready`), stage `done`, session stopped (or reaped by `workhorse status`).
 - [ ] **Step 6: Cleanup.** After the owner merges, `workhorse cleanup` removes the session and worktree.
-- [ ] **Step 7: README.** Install (`--plugin-dir`), config, the three commands (`/workhorse-groom`, `/workhorse-run`, `workhorse status`), watching (`claude agents`, `claude attach`, `claude logs`), answering questions, cleanup, guardrails. Link the spec.
+- [ ] **Step 7: README.** Install (`npm link` for the terminal CLI, `--plugin-dir` for sessions), config, the three commands (`/workhorse:groom`, `/workhorse:run`, `workhorse status`), watching (`claude agents`, `claude attach`, `claude logs`), answering questions, cleanup, guardrails. Link the spec.
 - [ ] **Step 8: Commit** `docs: README and smoke run notes`
