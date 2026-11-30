@@ -47,7 +47,7 @@ test('buildLaunch args', () => {
   const l = buildLaunch({ key: 'ABC-1', project: project('/repo'), pluginDir: '/plugin' });
   assert.equal(l.cmd, 'claude');
   assert.deepEqual(l.args, ['--bg', '-n', 'ABC-1', '-w', 'ABC-1', '--plugin-dir', '/plugin', '--agent', 'workhorse:coordinator',
-    '--permission-mode', 'bypassPermissions', buildBrief('ABC-1', '/plugin/bin/workhorse')]);
+    '--dangerously-skip-permissions', buildBrief('ABC-1', '/plugin/bin/workhorse')]);
   assert.equal(l.cwd, '/repo');
 });
 
