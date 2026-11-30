@@ -13,7 +13,9 @@ anyone driving it, while letting the owner watch any ticket live and step in.
 
 - One coordinator agent per ticket, each in its own git worktree and branch.
 - Each coordinator runs subagents: security screen, developer (TDD), test agent
-  (confirms tests, tries to break the app), and a Codex code review.
+  (confirms tests, tries to break the app), then opens the PR and runs a Codex
+  review on it, also handling GitHub Copilot auto-review comments when present.
+- Reviewers act on material problems only: no nitpicks, no remote edge cases.
 - Finished ticket = an open PR with green CI awaiting human review, Jira ticket
   moved to "In Review" with the PR link and a summary comment; the session then
   terminates.
@@ -94,7 +96,7 @@ workhorse/
   "readyLabel": "agent-ready",
   "maxParallel": 3,
   "maxReviewRounds": 3,
-  "maxCiRounds": 3,
+  "copilotWaitMinutes": 10,
   "projects": {
     "ABC": {
       "repo": "/abs/path/to/repo",
@@ -154,19 +156,39 @@ until that is solved.
    4. **Developer** subagent per task: TDD (failing test first), small commits.
    5. **Tester** subagent: runs the full test command, checks every acceptance
       criterion, runs the app where feasible and tries to break it
-      (edge cases, bad input, adversarial tests). Failures go back to a developer.
-   6. **Codex review**: `codex review --base <baseBranch>`. A **reviewer**
-      subagent triages findings (real vs noise) for the coordinator; real ones go
-      back to a developer. Steps 4 to 6 loop at most `maxReviewRounds` times.
-   7. Push branch, `gh pr create` against `baseBranch` with summary, test
+      (realistic bad input and misuse, adversarial tests), within the review
+      bar below. Failures go back to a developer.
+   6. Push branch, `gh pr create` against `baseBranch` with summary, test
       evidence and Jira link; transition ticket to `done`, remove
-      `agent-working`, comment with PR link and summary.
-   8. **CI watch.** Wait for the PR's CI checks (`gh pr checks --watch`). On
-      failure, diagnose and send a fix to a developer, push, and re-check, at
-      most `maxCiRounds` times. When CI is green (or the cap is hit, which
-      counts as blocked), set stage `done` and **terminate the session**. PR
-      review comments are not handled automatically; the owner can reopen the
-      session with `claude attach <KEY>` (conversation is kept) and ask.
+      `agent-working`, comment on Jira with PR link and summary.
+   7. **PR review and CI loop.** On the open PR, in rounds (at most
+      `maxReviewRounds`):
+      - run `codex review --base <baseBranch>` and post its findings as one PR
+        comment, so there is a record;
+      - collect GitHub Copilot review comments if Copilot auto-review is on
+        for the repo (wait up to `copilotWaitMinutes` for its review to appear;
+        if none appears, carry on without it);
+      - wait for CI (`gh pr checks --watch`);
+      - the **reviewer** subagent triages Codex findings, Copilot comments and
+        CI failures against the review bar below; material items go to a
+        developer, who fixes and pushes;
+      - reply to every Copilot comment (fixed, with commit, or declined, with a
+        one-line reason) and resolve the thread.
+      The loop ends when CI is green and no material findings remain. Cap hit =
+      blocked (Jira comment, wait for the owner).
+   8. Set stage `done` and **terminate the session**. Human PR review comments
+      are not handled automatically; the owner can reopen the session with
+      `claude attach <KEY>` (conversation is kept) and ask.
+
+   **Review bar (reviewer and tester).** Act only on material problems: wrong
+   behaviour against the acceptance criteria, real bugs on realistic inputs,
+   security issues, broken or missing tests for the change, CI failures, and
+   clear violations of the repo's own conventions. Do not act on style
+   preferences, naming quibbles, speculative refactors, or remote edge cases
+   that need unrealistic inputs or conditions. Declined items get a one-line
+   reason, not a debate. The tester applies the same bar when trying to break
+   the app: realistic misuse and bad input, not contrived scenarios.
+
 4. **Cleanup.** `bin/workhorse cleanup` runs `claude rm` for sessions whose PRs
    are merged or closed (removes worktree, keeps conversation).
 
@@ -227,6 +249,9 @@ Before building on them, spike these with a throwaway repo:
    and the Notification hook fires in a background session.
 4. `codex review --base` works from inside a worktree and its output is
    parseable enough for triage.
-5. How a background session terminates itself cleanly once its stage is `done`
+5. Reading and replying to Copilot review comments and resolving threads via
+   `gh api` (GraphQL for thread resolution), and detecting whether Copilot
+   auto-review is on for a repo.
+6. How a background session terminates itself cleanly once its stage is `done`
    (exiting the session vs `claude stop <id>` from a Stop hook or from
    `bin/workhorse`), and that `claude attach` can reopen it afterwards.
