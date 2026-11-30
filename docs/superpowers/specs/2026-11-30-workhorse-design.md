@@ -144,11 +144,11 @@ until that is solved.
      (exact flag combination verified first, see Builder notes).
    Tickets beyond the cap wait for the next run.
 2a. **Groom and run in one go.** `/workhorse:go <JQL or keys>` grooms the
-   tickets (as in 1), shows the owner each rewritten description in the session
-   and asks for confirmation (all, a subset, or none). Confirmed tickets get
-   `agent-ready`, then the run step (2) is applied to exactly those keys.
-   `--yes` skips the confirmation for owners who want no checkpoint; without it,
-   the owner's verification of every ticket is preserved.
+   tickets (as in 1), then labels `agent-ready` and runs (as in 2) every ticket
+   whose grooming left no open questions, with no confirmation step (owner's
+   decision: the groomer works from the owner's requirements). Tickets with
+   open questions are groomed but not run; the command lists them with their
+   questions so the owner can answer on the ticket and rerun.
 3. **Coordinator, per ticket, inside its worktree:**
    1. Read the ticket (description, acceptance criteria, comments, links) and
       save a snapshot to the stage file. The coordinator works from this
