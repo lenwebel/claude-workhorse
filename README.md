@@ -84,6 +84,7 @@ Labels: `agent-ready` (ready to run) → `agent-working` (a coordinator owns it)
 
 ```bash
 workhorse status        # one row per ticket: stage, round, session state, PR, last action
+                        # inside a repo: that repo's tickets only; --all for every ticket
 claude agents           # all background sessions; "blocked" means waiting for you
 claude attach ABC-12    # watch live and type to the coordinator; ← returns to the list
 claude logs ABC-12      # recent output without attaching
@@ -96,7 +97,7 @@ A coordinator that needs you marks the ticket `blocked`, posts its numbered ques
 Answer whichever way suits you; the coordinator takes the first answer to arrive:
 
 ```bash
-workhorse questions              # every ticket waiting on you, with its questions
+workhorse questions              # every ticket waiting on you, with its questions (inside a repo: that repo's; --all for all)
 workhorse answer ABC-12          # shows ABC-12's questions, then type your answer and press Ctrl-D
 workhorse answer ABC-12 "1. Blue. 2. Home page only."
 ```
