@@ -81,7 +81,7 @@ claude logs ABC-12      # recent output without attaching
 
 ## Answering questions
 
-A coordinator that needs you posts its questions as a Jira comment, asks them in its session and waits. Its session shows as `blocked` in `claude agents`, and a macOS notification ("ABC-12 needs you") appears after about a minute. Attach and answer, or send the answer from another Claude session to the session named after the ticket. The coordinator records the questions and your answers on the ticket.
+A coordinator that needs you posts its questions as a Jira comment, asks them in its session and waits. Its session shows as `blocked` in `claude agents`, and a macOS notification ("ABC-12 needs you") appears after about a minute. Only ticket sessions notify; your other Claude sessions stay quiet. With [terminal-notifier](https://github.com/julienXX/terminal-notifier) installed (`brew install terminal-notifier`), clicking the notification opens `claude attach ABC-12` in Terminal; without it, the click only opens Script Editor. Attach and answer, or send the answer from another Claude session to the session named after the ticket. The coordinator records the questions and your answers on the ticket.
 
 ## What a ticket goes through
 
