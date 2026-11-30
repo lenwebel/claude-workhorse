@@ -58,6 +58,7 @@ hooks/on-stop.mjs              Stop entry
 agents/*.md                    coordinator, security, groomer, developer, tester, reviewer
 skills/run/SKILL.md            invoked as /workhorse:run
 skills/groom/SKILL.md          invoked as /workhorse:groom
+skills/go/SKILL.md             invoked as /workhorse:go (groom, confirm, run)
 test/*.test.mjs                one per lib module
 docs/spike-findings.md         Task 1 output
 README.md
@@ -300,10 +301,10 @@ Required content per agent:
 
 ---
 
-### Task 9: Coordinator agent and the run and groom skills
+### Task 9: Coordinator agent and the run, groom and go skills
 
 **Files:**
-- Create: `agents/coordinator.md`, `skills/run/SKILL.md`, `skills/groom/SKILL.md`
+- Create: `agents/coordinator.md`, `skills/run/SKILL.md`, `skills/groom/SKILL.md`, `skills/go/SKILL.md`
 
 **Interfaces:**
 - Consumes: CLI subcommands from Tasks 2 to 7, agents from Task 8, Atlassian MCP tools (connector per spike).
@@ -329,10 +330,16 @@ Coordinator prompt must encode the spec's flow as numbered steps, each starting 
 
 `groom` skill, invoked as `/workhorse:groom` (`$ARGUMENTS` = JQL or keys): for each ticket run **groomer**, replace the description with its output, add label `agent-groomed`. Never add `agent-ready`. Report the tickets touched with links.
 
+`go` skill, invoked as `/workhorse:go` (`$ARGUMENTS` = JQL or keys, optional `--yes`). Does not duplicate the other skills' steps; it tells Claude to follow the `groom` skill, then the `run` skill, with this in between:
+1. Groom the tickets exactly as `/workhorse:groom`.
+2. Unless `--yes`: show each ticket's new description (key, link, acceptance criteria) and ask once: "Run all, list the keys to run, or none?" Wait for the answer.
+3. Add `agent-ready` to the confirmed tickets only.
+4. Run `/workhorse:run` with JQL `key in (<confirmed keys>)`, so only those tickets are considered.
+
 - [ ] **Step 1: Add `--snapshot-file` test, run, expect FAIL; implement; run, expect PASS.**
 - [ ] **Step 2: Write the three files.**
 - [ ] **Step 3: Verify skills load.** `claude --plugin-dir . -p "What does the /workhorse:run skill do? One line." </dev/null` describes it.
-- [ ] **Step 4: Commit** `feat: coordinator agent and run and groom skills`
+- [ ] **Step 4: Commit** `feat: coordinator agent and run, groom and go skills`
 
 ---
 
@@ -348,6 +355,7 @@ Needs from the owner: one target repo with a GitHub remote and CI, its entry in 
 - [ ] **Step 3: Watch and step in.** `claude attach <KEY>`, type a message, detach. The session continues.
 - [ ] **Step 4: Rerun is a no-op.** `/workhorse:run` again reports `<KEY>` skipped `already running`.
 - [ ] **Step 5: Finish.** PR exists with a `## Codex review` comment, Copilot threads (if any) replied and resolved, CI green, Jira In Review with PR link comment and labels `agent-done` (no `agent-ready`), stage `done`, session stopped (or reaped by `workhorse status`).
+- [ ] **Step 5a: One command.** On a second small ticket: `/workhorse:go <KEY2>` grooms it, asks for confirmation, and after "all" launches it; answering "none" on a third ticket grooms it and launches nothing.
 - [ ] **Step 6: Cleanup.** After the owner merges, `workhorse cleanup` removes the session and worktree.
-- [ ] **Step 7: README.** Install (`npm link` for the terminal CLI, `--plugin-dir` for sessions), config, the three commands (`/workhorse:groom`, `/workhorse:run`, `workhorse status`), watching (`claude agents`, `claude attach`, `claude logs`), answering questions, cleanup, guardrails. Link the spec.
+- [ ] **Step 7: README.** Install (`npm link` for the terminal CLI, `--plugin-dir` for sessions), config, the commands (`/workhorse:go`, `/workhorse:groom`, `/workhorse:run`, `workhorse status`), watching (`claude agents`, `claude attach`, `claude logs`), answering questions, cleanup, guardrails. Link the spec.
 - [ ] **Step 8: Commit** `docs: README and smoke run notes`

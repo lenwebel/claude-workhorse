@@ -83,7 +83,7 @@ user's global config.
 workhorse/
   .claude-plugin/plugin.json
   agents/        coordinator, security, groomer, developer, tester, reviewer
-  skills/        run, groom (invoked as /workhorse:run, /workhorse:groom)
+  skills/        run, groom, go (invoked as /workhorse:run, /workhorse:groom, /workhorse:go)
   hooks/         guardrails + notifications
   bin/workhorse  status / watch / cleanup helpers
   workhorse.config.json
@@ -143,6 +143,12 @@ until that is solved.
      --permission-mode bypassPermissions "<ticket brief>"`
      (exact flag combination verified first, see Builder notes).
    Tickets beyond the cap wait for the next run.
+2a. **Groom and run in one go.** `/workhorse:go <JQL or keys>` grooms the
+   tickets (as in 1), shows the owner each rewritten description in the session
+   and asks for confirmation (all, a subset, or none). Confirmed tickets get
+   `agent-ready`, then the run step (2) is applied to exactly those keys.
+   `--yes` skips the confirmation for owners who want no checkpoint; without it,
+   the owner's verification of every ticket is preserved.
 3. **Coordinator, per ticket, inside its worktree:**
    1. Read the ticket (description, acceptance criteria, comments, links) and
       save a snapshot to the stage file. The coordinator works from this
