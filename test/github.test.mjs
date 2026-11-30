@@ -106,3 +106,25 @@ test('waitForChecks reports failure', () => {
   assert.equal(waitForChecks(URL, { run: checksRun([json(['pass', 'fail'])]), sleep: () => {} }), 'failed');
   assert.equal(waitForChecks(URL, { run: checksRun([{ status: 8, stdout: JSON.stringify([{ name: 'a', state: 'CANCELLED', bucket: 'cancel' }]) }]), sleep: () => {} }), 'failed');
 });
+
+import { waitForCopilot } from '../lib/github.mjs';
+
+const review = (login, at) => ({ id: at, user: { login }, state: 'COMMENTED', body: 'x', submitted_at: at });
+
+test('waitForCopilot returns reviewed once a Copilot review newer than since exists', () => {
+  const seq = [
+    [review('copilot-pull-request-reviewer[bot]', '2026-11-30T01:00:00Z')],
+    [review('copilot-pull-request-reviewer[bot]', '2026-11-30T01:00:00Z'), review('copilot-pull-request-reviewer[bot]', '2026-11-30T02:05:00Z')],
+  ];
+  let i = 0;
+  const run = fakeRun(() => ({ stdout: JSON.stringify(seq[Math.min(i++, seq.length - 1)]) }));
+  let sleeps = 0;
+  assert.equal(waitForCopilot(URL, { run, since: '2026-11-30T02:00:00Z', timeoutMs: 600000, sleep: () => { sleeps++; } }), 'reviewed');
+  assert.equal(sleeps, 1);
+});
+
+test('waitForCopilot ignores human reviews and times out', () => {
+  let clock = 0;
+  const run = fakeRun(() => ({ stdout: JSON.stringify([review('human', '2026-11-30T03:00:00Z')]) }));
+  assert.equal(waitForCopilot(URL, { run, since: '2026-11-30T02:00:00Z', timeoutMs: 120000, pollMs: 60000, sleep: (ms) => { clock += ms; }, now: () => clock }), 'timeout');
+});

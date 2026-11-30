@@ -77,3 +77,29 @@ test('cli stage sets fields', async () => {
 test('cli unknown subcommand returns 2', async () => {
   assert.equal(await main(['nope'], quiet), 2);
 });
+
+test('cli stage --snapshot-file stores the file contents', async () => {
+  const { writeFileSync: w } = await import('node:fs');
+  const f = join(home, 'snap.md');
+  w(f, 'ABC-1 description\nacceptance criteria');
+  assert.equal(await main(['stage', 'ABC-1', 'security', '--snapshot-file', f], quiet), 0);
+  assert.equal(readStage('ABC-1').snapshot, 'ABC-1 description\nacceptance criteria');
+});
+
+test('cli config prints project settings for a ticket', async () => {
+  const { writeFileSync: w, mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const repo = mkdtempSync(join(tmpdir(), 'wh-repo-'));
+  const cfg = join(home, 'c.json');
+  w(cfg, JSON.stringify({ maxReviewRounds: 2, projects: { ABC: { repo, testCommand: 'npm test' } } }));
+  process.env.WORKHORSE_CONFIG = cfg;
+  let out = '';
+  assert.equal(await main(['config', 'abc-4'], { stdout: (s) => { out += s; }, stderr: () => {} }), 0);
+  const c = JSON.parse(out);
+  assert.equal(c.key, 'ABC');
+  assert.equal(c.testCommand, 'npm test');
+  assert.equal(c.maxReviewRounds, 2);
+  assert.equal(c.readyLabel, 'agent-ready');
+  assert.equal(await main(['config', 'XYZ-1'], quiet), 1);
+  delete process.env.WORKHORSE_CONFIG;
+});
