@@ -54,7 +54,9 @@ If a repo's tests share one service (a single local database, fixed ports), set 
 
 ## Use
 
-In a `wh` session:
+From any terminal, `workhorse go <JQL or keys>` opens a Claude session with the plugin loaded and runs `/workhorse:go`. Stay in it to watch, or exit; the coordinators keep running in the background.
+
+Inside a `wh` session:
 
 | Command | What it does |
 |---|---|
