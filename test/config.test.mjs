@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadConfig, projectFor, repoFromLabels, ticketSettings, ConfigError, defaultGoJql } from '../lib/config.mjs';
+import { loadConfig, projectFor, repoFromLabels, ticketRef, ticketSettings, ConfigError, defaultGoJql } from '../lib/config.mjs';
 import { tempDir } from './helpers.mjs';
 
 function writeConfig(obj) {
@@ -108,10 +108,49 @@ test('ticketSettings merges the project and the repo', () => {
   const repo = tempDir('wh-repo-');
   const cfg = loadConfig(writeConfig(minimal(repo, { baseBranch: 'dev' })));
   assert.deepEqual(ticketSettings(cfg, 'abc-1', 'app'), {
-    key: 'ABC', transitions: { start: 'In Progress', done: 'In Review' }, repoName: 'app', repo,
+    key: 'ABC', transitions: { start: 'In Progress', done: 'In Review' }, repoName: 'app', repo, tracker: 'jira',
     baseBranch: 'dev', setupCommand: null, copyFiles: [], testCommand: 'npm test', runCommand: null,
   });
   assert.equal(ticketSettings(cfg, 'XYZ-1', 'app'), null);
   assert.equal(ticketSettings(cfg, 'ABC-1', 'nope'), null);
   assert.equal(ticketSettings(cfg, 'ABC-1', undefined), null);
+});
+
+const withShop = (app, shop, extra = {}) => ({
+  projects: { ABC: {} },
+  repos: {
+    app: { path: app, description: 'The web app.', testCommand: 'npm test' },
+    shop: { path: shop, description: 'The shop.', tracker: 'github', testCommand: 'npm test', ...extra },
+  },
+});
+
+test('a repo can take its tickets from GitHub issues', () => {
+  const app = tempDir('wh-repo-');
+  const shop = tempDir('wh-repo-');
+  const cfg = loadConfig(writeConfig(withShop(app, shop)));
+  assert.equal(cfg.repos.app.tracker, 'jira');
+  assert.equal(cfg.repos.shop.tracker, 'github');
+  assert.deepEqual(ticketRef(cfg, 'shop-12'), { tracker: 'github', repoName: 'shop', number: 12 });
+  assert.equal(ticketRef(cfg, 'abc-3').tracker, 'jira');
+  assert.equal(ticketRef(cfg, 'app-3'), null);
+  assert.equal(ticketRef(cfg, 'shop'), null);
+  assert.deepEqual(ticketSettings(cfg, 'shop-12'), {
+    issue: 12, repoName: 'shop', repo: shop, tracker: 'github',
+    baseBranch: 'main', setupCommand: null, copyFiles: [], testCommand: 'npm test', runCommand: null,
+  });
+  assert.equal(ticketSettings(cfg, 'shop-12', 'app'), null, 'an issue only runs in its own repo');
+  assert.equal(ticketSettings(cfg, 'ABC-1', 'shop'), null, 'a Jira ticket never runs in a GitHub-tracked repo');
+});
+
+test('GitHub issues alone need no Jira project or goJql', () => {
+  const cfg = loadConfig(writeConfig({ repos: withShop(tempDir(), tempDir()).repos }));
+  assert.deepEqual(cfg.projects, {});
+  assert.equal(cfg.goJql, null);
+});
+
+test('rejects an unknown tracker and a GitHub repo named like a Jira project', () => {
+  assert.throws(() => loadConfig(writeConfig(withShop(tempDir(), tempDir(), { tracker: 'linear' }))), /repos\.shop\.tracker: must be one of jira, github/);
+  const clash = withShop(tempDir(), tempDir());
+  clash.projects = { SHOP: {} };
+  assert.throws(() => loadConfig(writeConfig(clash)), /cannot share its name with a Jira project/);
 });

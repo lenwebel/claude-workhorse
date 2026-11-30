@@ -1,6 +1,6 @@
 # claude-workhorse
 
-An agent team that works Jira tickets. Each ready ticket gets its own background Claude Code session (a coordinator) in its own git worktree. The coordinator runs a security screen, developers (test-first), an independent tester, then opens a PR, runs a Codex review on it, handles GitHub Copilot review comments and red CI, and hands you a green PR with the Jira ticket in "In Review".
+An agent team that works tickets: Jira tickets, and GitHub issues for repos that track their work there. Each ready ticket gets its own background Claude Code session (a coordinator) in its own git worktree. The coordinator runs a security screen, developers (test-first), an independent tester, then opens a PR, runs a Codex review on it, handles GitHub Copilot review comments and red CI, and hands you a green PR (with a Jira ticket moved to "In Review").
 
 Design: [docs/superpowers/specs/2026-11-30-workhorse-design.md](docs/superpowers/specs/2026-11-30-workhorse-design.md). Spike notes on how Claude Code background sessions behave: [docs/spike-findings.md](docs/spike-findings.md).
 
@@ -10,7 +10,7 @@ Design: [docs/superpowers/specs/2026-11-30-workhorse-design.md](docs/superpowers
 - Codex CLI, signed in (`codex login`)
 - `gh`, signed in, with push access to the target repos
 - Node 22 or later
-- The Atlassian connector in Claude Code (the claude.ai Atlassian connector is preferred)
+- For Jira: the Atlassian connector in Claude Code (the claude.ai Atlassian connector is preferred)
 
 ## Install
 
@@ -41,6 +41,7 @@ Edit `workhorse.config.json`. List the Jira projects workhorse may work in `proj
 | `goJql` | tickets `workhorse go` works when given none | your To Do tickets in open sprints in the listed `projects`, not `agent-working`/`agent-done`, by priority |
 | `projects.<KEY>.transitions` | Jira statuses for start and finish | `In Progress` / `In Review` |
 | `repos.<name>.path` | absolute path of the local clone | required |
+| `repos.<name>.tracker` | where the repo's tickets come from: `jira` (routed by grooming) or `github` (the repo's own issues) | `jira` |
 | `repos.<name>.description` | what the repo is and which tickets belong there; grooming routes on this, so be concrete | required |
 | `repos.<name>.testCommand` | full test suite; `null` means tickets are never started there | `null` |
 | `repos.<name>.baseBranch` | PR target | `main` |
@@ -48,7 +49,13 @@ Edit `workhorse.config.json`. List the Jira projects workhorse may work in `proj
 | `repos.<name>.copyFiles` | files copied from the main clone into each worktree, such as `.env` | `[]` |
 | `repos.<name>.runCommand` | starts the app so the tester can try to break it (gets a per-ticket `PORT`) | none |
 
-`workhorse repos` prints the manifest as grooming sees it. `workhorse config <KEY> --repo <name>` prints one ticket's merged settings; once a ticket is launched, its repo is recorded and `--repo` is not needed.
+`workhorse repos` prints the manifest as grooming sees it (`--tracker jira` for just the Jira-routed repos). `workhorse config <KEY> --repo <name>` prints one ticket's merged settings; once a ticket is launched, its repo is recorded and `--repo` is not needed.
+
+### Repos that use GitHub issues
+
+Give a repo `"tracker": "github"` and its open GitHub issues become tickets, keyed `<repo name>-<issue number>` (for example `web-app-42`). An issue always runs in its own repo, so it needs no `repo:` label, and Jira tickets are never routed to that repo. `workhorse go` picks up the issues assigned to you; `P0` to `P4` labels set their priority, and they share the parallel slots with Jira tickets on one scale (Highest = `P0`, High = `P1`, Medium = `P2` and so on; no priority label sorts last). GitHub issues have no statuses, so progress shows only as labels (`agent-ready`, `agent-working`, `agent-done`, `agent-groomed`, created in the repo on first use) and comments, and the PR says `Closes #<issue>`. A config may list only GitHub-tracked repos and no Jira `projects`.
+
+Everything stays in one config, so a plain `workhorse go` works across every project and repo in it. Name a project or repo to work just that one (`workhorse go web-app`).
 
 If a repo's tests share one service (a single local database, fixed ports), set `maxParallel` to `1` until that is solved.
 
@@ -58,15 +65,16 @@ If a repo's tests share one service (a single local database, fixed ports), set 
 
 ## Use
 
-From any terminal, `workhorse go` opens a Claude session with the plugin loaded and runs `/workhorse:go` on your To Do tickets in the open sprint, highest priority first. Pass a JQL query or keys to work other tickets instead (`workhorse go ABC-12`), or set `goJql` in the config to change the default. Stay in it to watch, or exit; the coordinators keep running in the background.
+From any terminal, `workhorse go` opens a Claude session with the plugin loaded and runs `/workhorse:go` on your To Do tickets in the open sprint and your open issues in GitHub-tracked repos, highest priority first. Name a project or repo to narrow that (`workhorse go ABC`, `workhorse go web-app`), pass keys (`workhorse go ABC-12 web-app-42`) or a JQL query to work other tickets, or set `goJql` in the config to change the Jira default. Stay in it to watch, or exit; the coordinators keep running in the background.
 
 Inside a `wh` session:
 
 | Command | What it does |
 |---|---|
-| `/workhorse:go [JQL or keys]` | Groom the tickets (default `goJql`), then run every one with no open questions and exactly one repo, highest priority first. Tickets that are not code changes (prod rollouts, deploys, console work, documents) are held back. One command, no confirmation. Held-back tickets are listed for you to answer. |
-| `/workhorse:groom <JQL or keys>` | Rewrite tickets into the workhorse template (repo, context, scope, out of scope, testable acceptance criteria, open questions) and label each with its repo. Adds `agent-groomed`. Work that spans repos comes back as an open question proposing one ticket per repo. |
-| `/workhorse:run [JQL]` | Start coordinators for ready tickets. Default: label `agent-ready`, not `agent-working` or `agent-done`, not Done. Skips tickets blocked by unfinished tickets and respects `maxParallel`. |
+| `/workhorse:go [JQL \| keys, projects, repos]` | Groom the tickets (default `goJql` plus your GitHub issues), then run every one with no open questions and exactly one repo, highest priority first. Tickets that are not code changes (prod rollouts, deploys, console work, documents) are held back. One command, no confirmation. Held-back tickets are listed for you to answer. |
+| `/workhorse:groom <JQL \| keys, projects, repos>` | Rewrite tickets into the workhorse template (repo, context, scope, out of scope, testable acceptance criteria, open questions) and label each with its repo. Adds `agent-groomed`. Work that spans repos comes back as an open question proposing one ticket per repo. |
+| `/workhorse:run [JQL]` | Start coordinators for ready tickets. Default: label `agent-ready`, not `agent-working` or `agent-done`, not Done, on Jira and in GitHub-tracked repos. Skips tickets blocked by unfinished tickets and respects `maxParallel`. |
+| `/workhorse:answer [KEY]` | Your inbox: every blocked ticket's questions in one place. Answer them in plain words and it sends each answer to its coordinator. |
 
 Labels: `agent-ready` (ready to run) → `agent-working` (a coordinator owns it) → `agent-done` (PR ready; `agent-ready` removed so it is never picked up again).
 
@@ -81,7 +89,22 @@ claude logs ABC-12      # recent output without attaching
 
 ## Answering questions
 
-A coordinator that needs you posts its questions as a Jira comment, asks them in its session and waits. Its session shows as `blocked` in `claude agents`, and a macOS notification ("ABC-12 needs you") appears after about a minute. Only ticket sessions notify; your other Claude sessions stay quiet. With [terminal-notifier](https://github.com/julienXX/terminal-notifier) installed (`brew install terminal-notifier`), clicking the notification opens `claude attach ABC-12` in Terminal; without it, the click only opens Script Editor. Attach and answer, or send the answer from another Claude session to the session named after the ticket. The coordinator records the questions and your answers on the ticket.
+A coordinator that needs you marks the ticket `blocked`, posts its numbered questions as a ticket comment, asks them in its session and waits. A macOS notification ("ABC-12 needs you", with the first question) appears straight away. Only blocked tickets notify: a coordinator waiting on CI or a review stays quiet, and so do your other Claude sessions.
+
+Answer whichever way suits you; the coordinator takes the first answer to arrive:
+
+```bash
+workhorse questions              # every ticket waiting on you, with its questions
+workhorse answer ABC-12          # shows ABC-12's questions, then type your answer and press Ctrl-D
+workhorse answer ABC-12 "1. Blue. 2. Home page only."
+```
+
+- **From the notification.** With [terminal-notifier](https://github.com/julienXX/terminal-notifier) installed (`brew install terminal-notifier`), clicking it opens `workhorse answer ABC-12` in Terminal. Without it, the click only opens Script Editor.
+- **In one place.** `/workhorse:answer` in a `wh` session walks you through every waiting ticket, can look at the code to explain a question, and sends your answers.
+- **On the ticket.** Reply to the question comment. A reply on a GitHub issue is picked up within a minute; on Jira, within an hour (the coordinator checks Jira when its wait times out). Replies on the ticket are security-screened before they are acted on.
+- **In the session.** `claude attach ABC-12` and type.
+
+The coordinator records the questions and your answers on the ticket, then carries on.
 
 ## What a ticket goes through
 
@@ -90,9 +113,9 @@ A coordinator that needs you posts its questions as a Jira comment, asks them in
 3. planning, then developing (one developer at a time, test-first, small commits)
 4. testing: an independent tester checks every acceptance criterion and tries to break the change
 5. pr-review: PR opened; each round runs Codex review (posted as a PR comment), waits for Copilot and CI, triages findings against a "material problems only" bar, fixes, pushes, and replies to and resolves every Copilot thread
-6. done: CI green, Jira moved to `transitions.done` with the PR link, session stops itself
+6. done: CI green, a Jira ticket moved to `transitions.done`, `agent-done` label and a comment with the PR link, session stops itself
 
-A ticket that cannot continue is `blocked`: it says why on Jira and in its session, and waits for you.
+A ticket that cannot continue is `blocked`: it says why on the ticket and in its session, and waits for you (see Answering questions).
 
 ## Clean up
 
@@ -108,7 +131,7 @@ A PreToolUse hook blocks `gh pr merge`, force pushes, remote branch deletion and
 
 ## Other CLI commands
 
-Used by the agents, also handy by hand: `workhorse config [KEY] [--repo <name>]`, `workhorse repos`, `workhorse stage`, `workhorse select`, `workhorse launch <KEY> --repo <name>`, `workhorse setup <KEY>`, `workhorse port <KEY>`, `workhorse reap`, `workhorse pr-threads <url>`, `workhorse pr-reviews <url>`, `workhorse pr-reply <threadId> --body <text>`, `workhorse wait-checks <url>`, `workhorse wait-copilot <url> --since <time>`, `workhorse codex-review <KEY>`. Run `workhorse` with no arguments for usage.
+Used by the agents, also handy by hand: `workhorse config [KEY] [--repo <name>]`, `workhorse repos [--tracker jira|github]`, `workhorse targets [...]`, `workhorse issues [<repo> [numbers...]] [--ready]`, `workhorse label <KEY> --add a --remove b`, `workhorse wait-answer <KEY>`, `workhorse stage`, `workhorse select`, `workhorse launch <KEY> [--repo <name>]`, `workhorse setup <KEY>`, `workhorse port <KEY>`, `workhorse reap`, `workhorse pr-threads <url>`, `workhorse pr-reviews <url>`, `workhorse pr-reply <threadId> --body <text>`, `workhorse wait-checks <url>`, `workhorse wait-copilot <url> --since <time>`, `workhorse codex-review <KEY>`. Run `workhorse` with no arguments for usage.
 
 ## Development
 

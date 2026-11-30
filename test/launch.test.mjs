@@ -40,7 +40,7 @@ test('portFor is stable and in range', () => {
 
 test('buildBrief names the ticket and the CLI path', () => {
   assert.equal(buildBrief('ABC-1', '/p/bin/workhorse'),
-    'Work Jira ticket ABC-1. Follow your coordinator instructions. The workhorse CLI is /p/bin/workhorse.');
+    'Work ticket ABC-1. Follow your coordinator instructions. The workhorse CLI is /p/bin/workhorse.');
 });
 
 test('buildLaunch args', () => {
@@ -237,6 +237,6 @@ test('cli repos prints the manifest for grooming', async () => {
   const repo = cliEnv();
   let out = '';
   assert.equal(await main(['repos'], { stdout: (x) => { out += x; }, stderr: () => {} }), 0);
-  assert.deepEqual(JSON.parse(out), [{ name: 'app', description: 'd', path: repo, baseBranch: 'dev', testCommand: 'x' }]);
+  assert.deepEqual(JSON.parse(out), [{ name: 'app', tracker: 'jira', description: 'd', path: repo, baseBranch: 'dev', testCommand: 'x' }]);
   delete process.env.WORKHORSE_CONFIG;
 });
