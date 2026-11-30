@@ -1,0 +1,10 @@
+{
+  "name": "claude-workhorse",
+  "version": "0.1.0",
+  "description": "Agent team that works Jira tickets: a coordinator per ticket with developer, tester and reviewer subagents",
+  "type": "module",
+  "private": true,
+  "bin": { "workhorse": "bin/workhorse" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=22" }
+}

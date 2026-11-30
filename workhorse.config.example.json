@@ -1,0 +1,28 @@
+{
+  "readyLabel": "agent-ready",
+  "maxParallel": 3,
+  "maxReviewRounds": 3,
+  "copilotWaitMinutes": 10,
+  "projects": {
+    "ABC": {
+      "transitions": { "start": "In Progress", "done": "In Review" }
+    }
+  },
+  "repos": {
+    "web-app": {
+      "path": "/absolute/path/to/web-app",
+      "description": "Next.js customer web app: pages, API routes, auth and billing. Tickets about anything a user sees or clicks belong here.",
+      "baseBranch": "main",
+      "setupCommand": "npm ci",
+      "copyFiles": [".env"],
+      "testCommand": "npm test",
+      "runCommand": "npm run dev"
+    },
+    "infra": {
+      "path": "/absolute/path/to/infra",
+      "description": "Terraform for the AWS accounts: networking, IAM, databases and deploy pipelines.",
+      "baseBranch": "main",
+      "testCommand": "terraform fmt -check -recursive"
+    }
+  }
+}
