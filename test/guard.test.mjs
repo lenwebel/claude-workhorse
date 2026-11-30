@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { checkCommand } from '../lib/guard.mjs';
+import { ticketFromCwd } from '../lib/ticket.mjs';
+
+const opts = { currentBranch: 'ABC-1', protectedBranches: ['main', 'master'] };
+const onMain = { ...opts, currentBranch: 'main' };
+
+const denied = [
+  ['gh pr merge 12 --squash', opts, 'merge'],
+  ['git push origin main', opts, 'push to protected branch'],
+  ['git push origin HEAD:main', opts, 'push to protected branch'],
+  ['git push origin HEAD:refs/heads/main', opts, 'push to protected branch'],
+  ['git push -f origin ABC-1', opts, 'force push'],
+  ['git push --force-with-lease', opts, 'force push'],
+  ['git push --force-with-lease=ABC-1 origin ABC-1', opts, 'force push'],
+  ['git push origin +ABC-1', opts, 'force push'],
+  ['git push origin :old-branch', opts, 'delete remote branch'],
+  ['git push --delete origin old-branch', opts, 'delete remote branch'],
+  ['git push origin -d old-branch', opts, 'delete remote branch'],
+  ['cd repo && git push origin main', opts, 'push to protected branch'],
+  ['git push', onMain, 'push to protected branch'],
+  ['git push origin', onMain, 'push to protected branch'],
+  ['git -C . push --force origin ABC-1', opts, 'force push'],
+  ['git -c push.default=current push origin main', opts, 'push to protected branch'],
+  ['GIT_TRACE=1 git push -f', opts, 'force push'],
+  ['git --no-pager push origin HEAD:main', opts, 'push to protected branch'],
+  ['git push origin $(git branch --show-current):main', opts, 'unparseable push'],
+  ['git push origin "unbalanced', opts, 'unparseable push'],
+  ['git push origin ABC-1:master', opts, 'push to protected branch'],
+];
+
+for (const [cmd, o, rule] of denied) {
+  test(`denies: ${cmd}`, () => {
+    const r = checkCommand(cmd, o);
+    assert.equal(r.deny, true, `expected deny for ${cmd}`);
+    assert.match(r.reason, new RegExp(rule.replace(/[+]/g, '\\+')));
+  });
+}
+
+const allowed = [
+  'git push -u origin ABC-1',
+  'git push -u origin HEAD',
+  'git push',
+  'git status && git log',
+  'echo "git push origin main"',
+  'gh pr create --fill',
+  'gh pr view 12',
+  'git commit -m "do not git push origin main"',
+];
+
+for (const cmd of allowed) {
+  test(`allows: ${cmd}`, () => {
+    assert.deepEqual(checkCommand(cmd, opts), { deny: false });
+  });
+}
+
+test('ticketFromCwd reads the worktree name', () => {
+  assert.equal(ticketFromCwd('/r/.claude/worktrees/ABC-12'), 'ABC-12');
+  assert.equal(ticketFromCwd('/r/.claude/worktrees/ABC-12/src/lib'), 'ABC-12');
+  assert.equal(ticketFromCwd('/r/src'), null);
+});
+
+test('hook entry prints deny JSON', () => {
+  const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git push origin main' }, cwd: '.' });
+  const res = spawnSync('node', ['hooks/guard.mjs'], { input, encoding: 'utf8' });
+  assert.equal(res.status, 0);
+  const out = JSON.parse(res.stdout);
+  assert.equal(out.hookSpecificOutput.hookEventName, 'PreToolUse');
+  assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
+  assert.match(out.hookSpecificOutput.permissionDecisionReason, /protected branch/);
+});
+
+test('hook entry is silent for allowed commands and bad input', () => {
+  const ok = spawnSync('node', ['hooks/guard.mjs'], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'ls' }, cwd: '.' }), encoding: 'utf8' });
+  assert.equal(ok.status, 0);
+  assert.equal(ok.stdout, '');
+  const bad = spawnSync('node', ['hooks/guard.mjs'], { input: 'not json', encoding: 'utf8' });
+  assert.equal(bad.status, 0);
+  assert.equal(bad.stdout, '');
+});
