@@ -11,7 +11,7 @@ One command from raw tickets to running coordinators. There is no confirmation s
    - an `Open questions` section in its new description with anything other than "None",
    - a `## Repo` line of `None` (not a code change workhorse should make, such as a prod rollout, a deploy, console work or a document),
    - not exactly one `repo:` label after grooming.
-   List each one with its link and why (its questions, or why it is not agent work), so the owner can answer on the ticket and rerun.
+   Remove label `agent-ready` from each held-back ticket, so a later `/workhorse:run` cannot start it before its questions are answered. List each one with its link and why (its questions, or why it is not agent work), so the owner can answer on the ticket and rerun.
 4. Add label `agent-ready` to the rest.
 5. Follow the `/workhorse:run` skill with JQL `key in (<those keys>) ORDER BY priority DESC, created ASC`, so only these tickets are considered and the highest priority ones take the parallel slots first.
 
