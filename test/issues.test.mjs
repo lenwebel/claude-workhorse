@@ -236,6 +236,28 @@ function describeCli() {
     assert.equal(await main(['issue', 'ABC-3'], { ...io(), run }), 1);
   });
 
+  test('cli status and questions inside a repo show that repo only, unless --all', async () => {
+    const { writeStage } = await import('../lib/stage.mjs');
+    const { loadConfig } = await import('../lib/config.mjs');
+    const shopPath = loadConfig().repos.shop.path;
+    writeStage('shop-1', { stage: 'blocked', repo: 'shop', questions: '1. a?' });
+    writeStage('ABC-1', { stage: 'blocked', repo: 'app', questions: '1. b?' });
+    const run = () => ({ status: 1, stdout: '', stderr: '' });
+    assert.equal(await main(['status'], { ...io(), run, cwd: () => shopPath }), 0);
+    assert.match(out, /shop-1/);
+    assert.doesNotMatch(out, /ABC-1/);
+    assert.match(err, /showing shop only/);
+    out = '';
+    await main(['status', '--all'], { ...io(), run, cwd: () => shopPath });
+    assert.match(out, /ABC-1/);
+    out = '';
+    await main(['questions', '--json'], { ...io(), run, cwd: () => shopPath });
+    assert.deepEqual(JSON.parse(out).map((q) => q.key), ['shop-1']);
+    out = '';
+    await main(['status'], { ...io(), run, cwd: () => '/' });
+    assert.match(out, /ABC-1/, 'outside every repo: all tickets');
+  });
+
   test('cli status can show just the named tickets', async () => {
     const { writeStage } = await import('../lib/stage.mjs');
     writeStage('shop-1', { stage: 'developing' });
