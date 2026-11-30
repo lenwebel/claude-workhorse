@@ -108,7 +108,7 @@ test('ticketSettings merges the project and the repo', () => {
   const repo = tempDir('wh-repo-');
   const cfg = loadConfig(writeConfig(minimal(repo, { baseBranch: 'dev' })));
   assert.deepEqual(ticketSettings(cfg, 'abc-1', 'app'), {
-    key: 'ABC', transitions: { start: 'In Progress', done: 'In Review' }, repoName: 'app', repo, tracker: 'jira',
+    key: 'ABC', transitions: { start: 'In Progress', done: 'In Review' }, github: null, repoName: 'app', repo, tracker: 'jira',
     baseBranch: 'dev', setupCommand: null, copyFiles: [], testCommand: 'npm test', runCommand: null,
   });
   assert.equal(ticketSettings(cfg, 'XYZ-1', 'app'), null);

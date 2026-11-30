@@ -42,7 +42,7 @@ Edit `workhorse.config.json`. List the Jira projects workhorse may work in `proj
 | `projects.<KEY>.transitions` | Jira statuses for start and finish | `In Progress` / `In Review` |
 | `repos.<name>.path` | absolute path of the local clone | required |
 | `repos.<name>.projects` | Jira projects whose tickets may run in this repo, so one client's ticket can never land in another client's repo | required when more than one Jira project is listed |
-| `repos.<name>.github` | for `"tracker": "github"`: the GitHub repo as `owner/name`; the clone is checked against it before any issue is read or changed | required for GitHub-tracked repos |
+| `repos.<name>.github` | the GitHub repo as `owner/name`; the clone is checked against it before issues are read or changed and before a ticket starts or is set up there | required for GitHub-tracked repos; optional, and recommended with several clients, for Jira repos |
 | `repos.<name>.tracker` | where the repo's tickets come from: `jira` (routed by grooming) or `github` (the repo's own issues) | `jira` |
 | `repos.<name>.description` | what the repo is and which tickets belong there; grooming routes on this, so be concrete | required |
 | `repos.<name>.testCommand` | full test suite; `null` means tickets are never started there | `null` |

@@ -10,7 +10,7 @@ One command from raw tickets to running coordinators. There is no confirmation s
    - `github` empty: this run has no GitHub issues; do not list any.
    - Each `github` entry: `workhorse issues <repo>` (your open issues, highest priority first), or `workhorse issues <repo> <numbers...>` for the numbers given.
    Say what you searched and list the tickets found, in order, with links. Every later step works on this list only.
-2. Scope check, before anything is changed. With `onlyRepos` set, a Jira ticket is in scope only if it was named by key, or its project was named, or it ends up routed to a repo in `onlyRepos`:
+2. Scope check, before anything is changed. With `onlyRepos` set, a Jira ticket named by key, or from a project that was named, is in scope and skips this check. Every other Jira ticket is in scope only if it ends up routed to a repo in `onlyRepos`:
    - A ticket whose existing `repo:` label names a repo outside `onlyRepos` is out of scope: leave it untouched. A label inside `onlyRepos` counts only if `workhorse config <KEY> --repo <name>` succeeds (that repo takes this ticket's project); otherwise the ticket is out of scope too.
    - For a ticket with no `repo:` label, run the `workhorse:groomer` subagent first (with the manifest from `workhorse repos --tracker jira --project <its project>`) and keep its output without writing anything. If its `## Repo` line is not in `onlyRepos`, the ticket is out of scope: leave it untouched.
    Report out-of-scope tickets as "not for this repo" and drop them. Nothing outside the scope is ever edited.

@@ -71,8 +71,13 @@ test('cli stage sets fields, and only takes a PR of the ticket\'s own repo', asy
   writeFileSync(join(home, 'c.json'), JSON.stringify({ projects: { ABC: {} }, repos: { app: { path: repo, description: 'd', testCommand: 'x' } } }));
   process.env.WORKHORSE_CONFIG = join(home, 'c.json');
   writeStage('ABC-1', { stage: 'developing', repo: 'app' });
-  const run = (cmd, args, opts) => ({ status: 0, stdout: opts?.cwd === repo && args[0] === 'repo' ? 'o/r\n' : '', stderr: '' });
+  const run = (cmd, args, opts) => {
+    if (opts?.cwd === repo && args[0] === 'repo') return { status: 0, stdout: 'o/r\n', stderr: '' };
+    if (args[0] === 'pr' && args[1] === 'view') return { status: 0, stdout: args[2].endsWith('/2') ? 'ABC-9\n' : 'ABC-1\n', stderr: '' };
+    return { status: 0, stdout: '', stderr: '' };
+  };
   assert.equal(await main(['stage', 'ABC-1', 'testing', '--pr', 'https://github.com/x/other/pull/1'], { ...quiet, run }), 1);
+  assert.equal(await main(['stage', 'ABC-1', 'testing', '--pr', 'https://github.com/o/r/pull/2'], { ...quiet, run }), 1, 'another ticket\'s PR in the same repo');
   const code = await main(['stage', 'ABC-1', 'testing', '--action', 'ran suite', '--round', '2', '--pr', 'https://github.com/o/r/pull/1'], { ...quiet, run });
   delete process.env.WORKHORSE_CONFIG;
   assert.equal(code, 0);

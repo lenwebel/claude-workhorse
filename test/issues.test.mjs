@@ -225,6 +225,27 @@ function describeCli() {
     assert.match(err, /--repo needs a value/);
   });
 
+  test('cli issue reads and edits through the checked clone only', async () => {
+    const run = fakeRun((_c, args) => (args[1] === 'view' ? { stdout: '{"number":3}' } : {}));
+    assert.equal(await main(['issue', 'shop-3'], { ...io(), run }), 0);
+    assert.equal(out.trim(), '{"number":3}');
+    assert.equal(await main(['issue', 'shop-3', '--body-file', '/tmp/b.md'], { ...io(), run }), 0);
+    assert.deepEqual(run.calls.at(-1).args, ['issue', 'edit', '3', '--body-file', '/tmp/b.md']);
+    const wrong = (cmd, args) => (args[0] === 'repo' ? { status: 0, stdout: 'x/y\n', stderr: '' } : { status: 0, stdout: '', stderr: '' });
+    assert.equal(await main(['issue', 'shop-3', '--body-file', '/tmp/b.md'], { ...io(), run: wrong }), 1);
+    assert.equal(await main(['issue', 'ABC-3'], { ...io(), run }), 1);
+  });
+
+  test('cli status can show just the named tickets', async () => {
+    const { writeStage } = await import('../lib/stage.mjs');
+    writeStage('shop-1', { stage: 'developing' });
+    writeStage('ABC-1', { stage: 'developing' });
+    const run = () => ({ status: 0, stdout: '[]', stderr: '' });
+    assert.equal(await main(['status', 'shop-1'], { ...io(), run }), 0);
+    assert.match(out, /shop-1/);
+    assert.doesNotMatch(out, /ABC-1/);
+  });
+
   test('cli issues refuses a clone that is not the configured GitHub repo', async () => {
     const run = (cmd, args) => (args[0] === 'repo' ? { status: 0, stdout: 'other/repo\n', stderr: '' } : { status: 0, stdout: '[]', stderr: '' });
     assert.equal(await main(['issues', 'shop'], { ...io(), run }), 1);

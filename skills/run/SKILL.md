@@ -17,6 +17,6 @@ The `workhorse` CLI is on PATH (if not, it is `bin/workhorse` in this plugin's d
    - exit 0: Jira: transition the ticket to the project's `transitions.start` status and add label `agent-working`. GitHub: `workhorse label <KEY> --add agent-working`.
    - exit 3: it was refused (the reason is printed); report it and move on.
    - exit 1: the session did not start; the ticket is untouched; report the error. "Workspace not trusted" means the owner must run `claude` once in that repo and accept the trust prompt.
-6. Run `workhorse status` and show the table, followed by how to watch: `claude agents`, `claude attach <KEY>`, `claude logs <KEY>`, and how to answer questions: `workhorse questions`, `workhorse answer <KEY>`.
+6. Run `workhorse status <the keys considered in this run>` and show the table (only those tickets: other tickets in the shared store may belong to other clients), followed by how to watch: `claude agents`, `claude attach <KEY>`, `claude logs <KEY>`, and how to answer questions: `workhorse questions`, `workhorse answer <KEY>`.
 
 Write in Australian English with no em dashes. Link every ticket you mention.
