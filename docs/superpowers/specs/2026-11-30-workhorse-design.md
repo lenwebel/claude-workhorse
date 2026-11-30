@@ -159,8 +159,7 @@ until that is solved.
       (realistic bad input and misuse, adversarial tests), within the review
       bar below. Failures go back to a developer.
    6. Push branch, `gh pr create` against `baseBranch` with summary, test
-      evidence and Jira link; transition ticket to `done`, remove
-      `agent-working`, comment on Jira with PR link and summary.
+      evidence and Jira link (Jira stays in `start` for now).
    7. **PR review and CI loop.** On the open PR, in rounds (at most
       `maxReviewRounds`):
       - run `codex review --base <baseBranch>` and post its findings as one PR
@@ -176,7 +175,9 @@ until that is solved.
         one-line reason) and resolve the thread.
       The loop ends when CI is green and no material findings remain. Cap hit =
       blocked (Jira comment, wait for the owner).
-   8. Set stage `done` and **terminate the session**. Human PR review comments
+   8. Transition the ticket to `done` (In Review), remove `agent-working`,
+      comment on Jira with PR link and summary. Set stage `done` and
+      **terminate the session**. Human PR review comments
       are not handled automatically; the owner can reopen the session with
       `claude attach <KEY>` (conversation is kept) and ask.
 
