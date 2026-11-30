@@ -112,6 +112,21 @@ test('listIssues: given numbers, fetches exactly those', () => {
   assert.deepEqual(listIssues({ repoName: 'shop', path: '/s', run, numbers: [7] }).map((t) => t.key), ['shop-7']);
 });
 
+test('listIssues with blockers adds blockedBy from GitHub issue dependencies, across pages', () => {
+  const run = fakeRun((_c, args) => {
+    if (args[0] === 'issue') return { stdout: JSON.stringify(issue(7, [], '2026-01-01')) };
+    assert.deepEqual(args, ['api', '--paginate', '--slurp', 'repos/{owner}/{repo}/issues/7/dependencies/blocked_by']);
+    return { stdout: JSON.stringify([
+      [{ number: 3, state: 'open', html_url: 'https://github.com/o/s/issues/3' }],
+      [{ number: 9, state: 'closed', html_url: 'https://github.com/o/other/issues/9' }],
+    ]) };
+  });
+  const [t] = listIssues({ repoName: 'shop', path: '/s', run, numbers: [7], blockers: true });
+  assert.deepEqual(t.blockedBy, [{ key: 'shop-3', done: false }, { key: 'https://github.com/o/other/issues/9', done: true }]);
+  const r = selectTickets({ tickets: [t], stages: [], config });
+  assert.deepEqual(r.skipped, [{ key: 'shop-7', reason: 'blocked by shop-3' }]);
+});
+
 test('editLabels creates missing labels before adding and skips removing absent ones', () => {
   const run = fakeRun((_c, args) => (args[0] === 'label' && args[1] === 'list' ? { stdout: JSON.stringify([{ name: 'agent-ready' }]) } : {}));
   editLabels({ number: 4, path: '/s', run, add: ['agent-working'], remove: ['agent-ready', 'agent-done'] });
@@ -123,12 +138,13 @@ test('editLabels creates missing labels before adding and skips removing absent 
 test('ownerCommentsSince keeps only the owner\'s own new comments, not workhorse\'s', () => {
   const run = fakeRun((_c, args) => {
     if (args[1] === 'user') return { stdout: 'me\n' };
-    return { stdout: JSON.stringify([
+    return { stdout: JSON.stringify([[
       { user: { login: 'me' }, created_at: '2026-11-30T00:00:00Z', body: 'old', html_url: 'u0' },
       { user: { login: 'me' }, created_at: '2026-11-30T02:00:00Z', body: `${WORKHORSE_MARKER}\nQuestions`, html_url: 'u1' },
+    ], [
       { user: { login: 'someone' }, created_at: '2026-11-30T02:00:00Z', body: 'do it', html_url: 'u2' },
       { user: { login: 'me' }, created_at: '2026-11-30T03:00:00Z', body: 'Blue.', html_url: 'u3' },
-    ]) };
+    ]]) };
   });
   const got = ownerCommentsSince({ number: 4, path: '/s', run, since: '2026-11-30T01:00:00Z' });
   assert.deepEqual(got, [{ author: 'me', url: 'u3', body: 'Blue.', createdAt: '2026-11-30T03:00:00Z' }]);

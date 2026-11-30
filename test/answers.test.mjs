@@ -51,7 +51,7 @@ test('waitForAnswer picks up the owner\'s reply on a GitHub issue, polling GitHu
   const run = (_cmd, args) => {
     if (args[1] === 'user') return { status: 0, stdout: 'me' };
     ghCalls++;
-    const comments = ghCalls < 2 ? [] : [{ user: { login: 'me' }, created_at: '2026-11-30T03:00:00Z', body: 'Blue.', html_url: 'https://github.com/o/s/issues/4#c' }];
+    const comments = ghCalls < 2 ? [[]] : [[{ user: { login: 'me' }, created_at: '2026-11-30T03:00:00Z', body: 'Blue.', html_url: 'https://github.com/o/s/issues/4#c' }]];
     return { status: 0, stdout: JSON.stringify(comments) };
   };
   const r = waitForAnswer({ key: 'shop-4', issue: { number: 4, path: '/s' }, since: '2026-11-30T01:00:00Z', run, timeoutMs: 600000, ...c });
@@ -119,4 +119,20 @@ test('asking new questions while blocked restamps the time, so old replies are n
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(writeStage('ABC-1', { stage: 'blocked', lastAction: 'still' }).blockedAt, first);
   assert.notEqual(writeStage('ABC-1', { stage: 'blocked', questions: '1. b?' }).blockedAt, first);
+});
+
+test('a queued answer is dropped when the ticket moves on or new questions are asked', async () => {
+  const f = join(home, 'q.md');
+  writeFileSync(f, '1. a?');
+  writeStage('ABC-1', { stage: 'blocked', questions: '1. old?' });
+  writeAnswer('ABC-1', 'stale');
+  assert.equal(await main(['stage', 'ABC-1', 'developing'], io()), 0);
+  assert.equal(takeAnswer('ABC-1'), null);
+  writeStage('ABC-1', { stage: 'blocked', questions: '1. old?' });
+  writeAnswer('ABC-1', 'stale');
+  assert.equal(await main(['stage', 'ABC-1', 'blocked', '--questions-file', f], io()), 0);
+  assert.equal(takeAnswer('ABC-1'), null);
+  writeAnswer('ABC-1', 'fresh');
+  assert.equal(await main(['stage', 'ABC-1', 'blocked', '--action', 'still waiting'], io()), 0);
+  assert.equal(takeAnswer('ABC-1'), 'fresh', 'a plain blocked update keeps the answer');
 });
