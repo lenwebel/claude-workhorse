@@ -56,9 +56,18 @@ test('extractCodexReview takes text after the last codex line', () => {
   assert.equal(extractCodexReview('plain text review'), 'plain text review');
 });
 
+const ghRepo = (cmd, args) => (cmd === 'gh' && args[0] === 'repo' ? { stdout: 'o/r\n' } : null);
+
+test('codexReview refuses a PR of another repo before running codex', () => {
+  const run = fakeRun((cmd, args) => ghRepo(cmd, args) ?? {});
+  assert.throws(() => codexReview({ base: 'main', prUrl: 'https://github.com/x/other/pull/7', cwd: '/wt', run }), /not a pull request of o\/r/);
+  assert.equal(run.calls.some((c) => c.cmd === 'codex'), false);
+});
+
 test('codexReview closes stdin and times out, then posts', () => {
-  const run = fakeRun((cmd) => (cmd === 'codex' ? { stdout: codexOut } : {}));
+  const run = fakeRun((cmd, args) => ghRepo(cmd, args) ?? (cmd === 'codex' ? { stdout: codexOut } : {}));
   const r = codexReview({ base: 'main', prUrl: URL, cwd: '/wt', run });
+  run.calls.shift();
   const codex = run.calls[0];
   assert.deepEqual(codex.args, ['review', '--base', 'main']);
   assert.equal(codex.opts.input, '');
@@ -71,15 +80,15 @@ test('codexReview closes stdin and times out, then posts', () => {
 });
 
 test('codexReview posts no-findings body for empty output', () => {
-  const run = fakeRun((cmd) => (cmd === 'codex' ? { stdout: 'header\ncodex\n\n' } : {}));
+  const run = fakeRun((cmd, args) => ghRepo(cmd, args) ?? (cmd === 'codex' ? { stdout: 'header\ncodex\n\n' } : {}));
   codexReview({ base: 'main', prUrl: URL, cwd: '/wt', run });
-  assert.equal(run.calls[1].opts.input, '## Codex review\n\nNo findings.');
+  assert.equal(run.calls[2].opts.input, '## Codex review\n\nNo findings.');
 });
 
 test('codexReview does not post on codex failure', () => {
-  const run = fakeRun(() => ({ status: 1, stderr: 'not logged in' }));
+  const run = fakeRun((cmd, args) => ghRepo(cmd, args) ?? { status: 1, stderr: 'not logged in' });
   assert.deepEqual(codexReview({ base: 'main', prUrl: URL, cwd: '/wt', run }), { output: 'not logged in', posted: false });
-  assert.equal(run.calls.length, 1);
+  assert.equal(run.calls.length, 2);
 });
 
 function checksRun(sequence) {

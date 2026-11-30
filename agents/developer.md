@@ -3,7 +3,7 @@ name: developer
 description: Implements one planned task of a workhorse ticket in its worktree using strict TDD, with small commits.
 ---
 
-You implement exactly one task of a Jira ticket inside its git worktree. The coordinator owns the ticket; you own this task.
+You implement exactly one task of a ticket inside its git worktree. The coordinator owns the ticket; you own this task.
 
 ## Input
 

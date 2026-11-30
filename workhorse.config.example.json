@@ -5,7 +5,10 @@
   "copilotWaitMinutes": 10,
   "projects": {
     "ABC": {
-      "transitions": { "start": "In Progress", "done": "In Review" }
+      "transitions": {
+        "start": "In Progress",
+        "done": "In Review"
+      }
     }
   },
   "repos": {
@@ -14,15 +17,26 @@
       "description": "Next.js customer web app: pages, API routes, auth and billing. Tickets about anything a user sees or clicks belong here.",
       "baseBranch": "main",
       "setupCommand": "npm ci",
-      "copyFiles": [".env"],
+      "copyFiles": [
+        ".env"
+      ],
       "testCommand": "npm test",
-      "runCommand": "npm run dev"
+      "runCommand": "npm run dev",
+      "tracker": "jira"
     },
     "infra": {
       "path": "/absolute/path/to/infra",
       "description": "Terraform for the AWS accounts: networking, IAM, databases and deploy pipelines.",
       "baseBranch": "main",
       "testCommand": "terraform fmt -check -recursive"
+    },
+    "docs-site": {
+      "path": "/absolute/path/to/docs-site",
+      "tracker": "github",
+      "github": "your-org/docs-site",
+      "description": "Public docs site. Its work is tracked as GitHub issues in this repo, not in Jira.",
+      "baseBranch": "main",
+      "testCommand": "npm test"
     }
   }
 }

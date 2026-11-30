@@ -48,6 +48,14 @@ Run on 2026-11-30 with Claude Code 2.1.332, Codex CLI 0.167.0, gh 2.95.0.
   name); it is delivered as a user turn. Useful for answering questions without
   attaching.
 
+- A session that starts a Bash command with `run_in_background: true` and
+  then ends its turn wakes up when the command exits, and acts on its output
+  (checked 2026-11-30 with a 45 s `sleep`). While the command runs, `claude
+  agents` shows the session as `working`/`busy`, not `blocked`, so the idle
+  Notification hook cannot be relied on: `workhorse stage KEY blocked` raises
+  the notification itself, and `workhorse wait-answer` is how a blocked
+  coordinator waits for answers.
+
 ## Atlassian
 
 - Both connectors are available in background sessions: `mcp__claude_ai_Atlassian_MCP__*`

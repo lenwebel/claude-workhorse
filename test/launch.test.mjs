@@ -40,14 +40,14 @@ test('portFor is stable and in range', () => {
 
 test('buildBrief names the ticket and the CLI path', () => {
   assert.equal(buildBrief('ABC-1', '/p/bin/workhorse'),
-    'Work Jira ticket ABC-1. Follow your coordinator instructions. The workhorse CLI is /p/bin/workhorse.');
+    'Work ticket ABC-1. Follow your coordinator instructions. The workhorse CLI is /p/bin/workhorse.');
 });
 
 test('buildLaunch args', () => {
   const l = buildLaunch({ key: 'ABC-1', project: project('/repo'), pluginDir: '/plugin' });
   assert.equal(l.cmd, 'claude');
   assert.deepEqual(l.args, ['--bg', '-n', 'ABC-1', '-w', 'ABC-1', '--plugin-dir', '/plugin', '--agent', 'workhorse:coordinator',
-    '--permission-mode', 'bypassPermissions', buildBrief('ABC-1', '/plugin/bin/workhorse')]);
+    '--dangerously-skip-permissions', buildBrief('ABC-1', '/plugin/bin/workhorse')]);
   assert.equal(l.cwd, '/repo');
 });
 
@@ -237,6 +237,6 @@ test('cli repos prints the manifest for grooming', async () => {
   const repo = cliEnv();
   let out = '';
   assert.equal(await main(['repos'], { stdout: (x) => { out += x; }, stderr: () => {} }), 0);
-  assert.deepEqual(JSON.parse(out), [{ name: 'app', description: 'd', path: repo, baseBranch: 'dev', testCommand: 'x' }]);
+  assert.deepEqual(JSON.parse(out), [{ name: 'app', tracker: 'jira', projects: null, github: null, description: 'd', path: repo, baseBranch: 'dev', testCommand: 'x' }]);
   delete process.env.WORKHORSE_CONFIG;
 });
