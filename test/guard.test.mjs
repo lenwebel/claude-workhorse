@@ -19,7 +19,7 @@ const denied = [
   ['git push origin :old-branch', opts, 'delete remote branch'],
   ['git push --delete origin old-branch', opts, 'delete remote branch'],
   ['git push origin -d old-branch', opts, 'delete remote branch'],
-  ['cd repo && git push origin main', opts, 'push to protected branch'],
+  ['cd repo && git push origin main', opts, 'push after cd'],
   ['git push', onMain, 'push to protected branch'],
   ['git push origin', onMain, 'push to protected branch'],
   ['git -C . push --force origin ABC-1', opts, 'force push'],
@@ -79,4 +79,28 @@ test('hook entry is silent for allowed commands and bad input', () => {
   const bad = spawnSync('node', ['hooks/guard.mjs'], { input: 'not json', encoding: 'utf8' });
   assert.equal(bad.status, 0);
   assert.equal(bad.stdout, '');
+});
+
+// Final review fixes
+const reviewDenied = [
+  ['git push origin m\\ain', opts, 'protected branch'],
+  ['gh pr m\\erge 12', opts, 'merge'],
+  ['echo "$(git push origin main)"', opts, 'unparseable'],
+  ['echo `gh pr merge 3`', opts, 'unparseable'],
+  ['git push --all origin', opts, 'bulk push'],
+  ['git push --mirror origin', opts, 'bulk push'],
+  ['git push --prune origin ABC-1', opts, 'bulk push'],
+  ['cd /other/repo && git push origin HEAD', opts, 'push after cd'],
+  ['git -C /other/repo push origin HEAD', opts, 'push in another directory'],
+];
+for (const [cmd, o, rule] of reviewDenied) {
+  test(`review: denies ${cmd}`, () => {
+    const r = checkCommand(cmd, o);
+    assert.equal(r.deny, true, `expected deny for ${cmd}`);
+    assert.match(r.reason, new RegExp(rule));
+  });
+}
+test('review: still allows harmless substitution and -C .', () => {
+  assert.deepEqual(checkCommand('echo "$(date)" && git -C . push -u origin ABC-1', opts), { deny: false });
+  assert.deepEqual(checkCommand('git commit -m "$(cat msg.txt)"', opts), { deny: false });
 });

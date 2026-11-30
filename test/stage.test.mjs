@@ -103,3 +103,12 @@ test('cli config prints project settings for a ticket', async () => {
   assert.equal(await main(['config', 'XYZ-1'], quiet), 1);
   delete process.env.WORKHORSE_CONFIG;
 });
+
+test('review: structurally wrong records are reported as unreadable', () => {
+  writeFileSync(join(home, 'runs', 'ABC-3.json'), JSON.stringify({ key: 'ABC-3', stage: 'pr-review', prUrl: 42, round: 1 }));
+  writeFileSync(join(home, 'runs', 'ABC-4.json'), JSON.stringify({ key: 'ABC-4', stage: 'testing', round: 'two' }));
+  assert.equal(readStage('ABC-3'), null);
+  const { stages, errors } = listStages();
+  assert.deepEqual(stages, []);
+  assert.deepEqual(errors.map((e) => e.file), ['ABC-3.json', 'ABC-4.json']);
+});

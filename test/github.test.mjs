@@ -128,3 +128,15 @@ test('waitForCopilot ignores human reviews and times out', () => {
   const run = fakeRun(() => ({ stdout: JSON.stringify([review('human', '2026-11-30T03:00:00Z')]) }));
   assert.equal(waitForCopilot(URL, { run, since: '2026-11-30T02:00:00Z', timeoutMs: 120000, pollMs: 60000, sleep: (ms) => { clock += ms; }, now: () => clock }), 'timeout');
 });
+
+test('review: waitForChecks surfaces unknown gh errors instead of no-checks', () => {
+  const run = checksRun([{ status: 1, stderr: 'HTTP 401: Bad credentials' }]);
+  assert.throws(() => waitForChecks(URL, { run, sleep: () => {} }), /Bad credentials/);
+});
+
+test('review: waitForChecks enforces the watch deadline even when gh errors after registering', () => {
+  let clock = 0;
+  const run = checksRun([json(['pending']), { status: 1, stderr: "no checks reported on the 'ABC-1' branch" }]);
+  const r = waitForChecks(URL, { run, sleep: (ms) => { clock += ms; }, now: () => clock, pollMs: 60000, watchTimeoutMs: 120000 });
+  assert.equal(r, 'failed');
+});

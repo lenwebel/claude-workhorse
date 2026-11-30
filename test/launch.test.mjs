@@ -172,3 +172,29 @@ test('cli launch refuses with exit 3', async () => {
   assert.match(errs.join(''), /already running/);
   delete process.env.WORKHORSE_CONFIG;
 });
+
+test('review: runSetup stops when a git step fails', () => {
+  const run = fakeRun({ 'git rev-list': { stdout: '0\n' }, 'git fetch': { status: 128, stderr: 'fatal: no such remote' } });
+  assert.throws(() => runSetup({ key: 'ABC-1', project: project(tempDir(), { copyFiles: [] }), worktree: tempDir(), run, log: () => {} }), /git fetch origin main failed: fatal: no such remote/);
+  assert.ok(!run.calls.some((c) => c.cmd === 'sh'));
+});
+
+test('review: claimTicket gives concurrent tickets distinct ports', () => {
+  const ports = new Set();
+  // ABC-29 and ABC-32 hash to the same port.
+  assert.equal(portFor('ABC-29'), portFor('ABC-32'));
+  for (const key of ['ABC-29', 'ABC-32']) {
+    assert.deepEqual(claimTicket({ key, config }), { ok: true });
+    ports.add(readStage(key).port);
+  }
+  assert.equal(ports.size, 2);
+  assert.equal(readStage('ABC-29').port, portFor('ABC-29'));
+});
+
+test('review: runSetup uses the claimed port', () => {
+  writeStage('ABC-1', { stage: 'queued', port: 4321 });
+  const run = fakeRun({ 'git rev-list': { stdout: '0\n' } });
+  const res = runSetup({ key: 'ABC-1', project: project(tempDir(), { copyFiles: [] }), worktree: tempDir(), run, log: () => {} });
+  assert.equal(res.port, 4321);
+  assert.equal(run.calls.find((c) => c.cmd === 'sh').opts.env.PORT, '4321');
+});

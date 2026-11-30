@@ -117,3 +117,12 @@ test('cleanup keeps the stage and reports when claude rm refuses', () => {
   assert.equal(readStage('ABC-1').stage, 'done');
   assert.match(logs.join('\n'), /ABC-1: claude rm refused/);
 });
+
+test('review: cleanup keeps stages when session listing failed', () => {
+  writeStage('ABC-1', { stage: 'done', prUrl: 'https://github.com/o/r/pull/1' });
+  const logs = [];
+  const run = fakeRun((cmd) => (cmd === 'gh' ? { stdout: JSON.stringify({ state: 'MERGED' }) } : {}));
+  assert.deepEqual(cleanup({ stages: [readStage('ABC-1')], sessions: null, run, log: (m) => logs.push(m) }), []);
+  assert.equal(readStage('ABC-1').stage, 'done');
+  assert.match(logs.join(''), /session list unavailable/);
+});
