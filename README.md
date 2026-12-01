@@ -73,8 +73,8 @@ Inside a `wh` session:
 
 | Command | What it does |
 |---|---|
-| `/workhorse:go [JQL \| keys, projects, repos]` | Groom the tickets (default `goJql` plus your GitHub issues), then run every one with no open questions and exactly one repo, highest priority first. Tickets that are not code changes (prod rollouts, deploys, console work, documents) are held back. One command, no confirmation. Held-back tickets are listed for you to answer. |
-| `/workhorse:groom <JQL \| keys, projects, repos>` | Rewrite tickets into the workhorse template (repo, context, scope, out of scope, testable acceptance criteria, open questions) and label each with its repo. Adds `agent-groomed`. Work that spans repos comes back as an open question proposing one ticket per repo. |
+| `/workhorse:go [JQL \| keys, projects, repos]` | Groom the tickets (default `goJql` plus your GitHub issues), then run every one with no open questions, exactly one repo and a Validity of `Confirmed` or `Partly done`, highest priority first. Tickets that are not code changes (prod rollouts, deploys, console work, documents) are held back. One command, no confirmation. Held-back tickets are listed for you to answer. |
+| `/workhorse:groom <JQL \| keys, projects, repos>` | Rewrite tickets into the workhorse template (repo, validity, context, scope, out of scope, testable acceptance criteria, open questions) and label each with its repo. Each ticket is checked against a fresh checkout of its repo's base branch (`workhorse tree <repo>`, kept under `~/.workhorse/trees/`, not your clone): the Validity section says whether the problem is still there (`Confirmed`), partly built (`Partly done`, scope trimmed to what remains), already built (`Already done`) or contradicted or uncheckable (`Not confirmed`), with the sha and `file:line` evidence. Only the first two are run. Adds `agent-groomed`. Work that spans repos comes back as an open question proposing one ticket per repo. |
 | `/workhorse:run [JQL]` | Start coordinators for ready tickets. Default: label `agent-ready`, not `agent-working` or `agent-done`, not Done, on Jira and in GitHub-tracked repos. Skips tickets blocked by unfinished tickets and respects `maxParallel`. |
 | `/workhorse:answer [KEY]` | Your inbox: a summary of every blocked ticket, then each question one at a time. It sends each ticket's answers to its coordinator. |
 
@@ -134,7 +134,7 @@ A PreToolUse hook blocks `gh pr merge`, force pushes, remote branch deletion and
 
 ## Other CLI commands
 
-Used by the agents, also handy by hand: `workhorse config [KEY] [--repo <name>]`, `workhorse repos [--tracker jira|github]`, `workhorse targets [...]`, `workhorse issues [<repo> [numbers...]] [--ready]`, `workhorse label <KEY> --add a --remove b`, `workhorse wait-answer <KEY>`, `workhorse stage`, `workhorse select`, `workhorse launch <KEY> [--repo <name>]`, `workhorse setup <KEY>`, `workhorse port <KEY>`, `workhorse reap`, `workhorse pr-threads <url>`, `workhorse pr-reviews <url>`, `workhorse pr-reply <threadId> --body <text>`, `workhorse wait-checks <url>`, `workhorse wait-copilot <url> --since <time>`, `workhorse codex-review <KEY>`. Run `workhorse` with no arguments for usage.
+Used by the agents, also handy by hand: `workhorse config [KEY] [--repo <name>]`, `workhorse repos [--tracker jira|github]`, `workhorse targets [...]`, `workhorse tree <repo>`, `workhorse issues [<repo> [numbers...]] [--ready]`, `workhorse label <KEY> --add a --remove b`, `workhorse wait-answer <KEY>`, `workhorse stage`, `workhorse select`, `workhorse launch <KEY> [--repo <name>]`, `workhorse setup <KEY>`, `workhorse port <KEY>`, `workhorse reap`, `workhorse pr-threads <url>`, `workhorse pr-reviews <url>`, `workhorse pr-reply <threadId> --body <text>`, `workhorse wait-checks <url>`, `workhorse wait-copilot <url> --since <time>`, `workhorse codex-review <KEY>`. Run `workhorse` with no arguments for usage.
 
 ## Development
 
