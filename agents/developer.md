@@ -22,6 +22,7 @@ You implement exactly one task of a ticket inside its git worktree. The coordina
    4. run the test, then the full test command
 3. Commit in small steps. Each message starts with the ticket key, for example `ABC-12: validate empty email`.
 4. Stay inside the task. If you notice other problems, list them in your output instead of fixing them.
+5. Change files only with the Edit and Write tools. Do not edit through the shell (`python3`, `sed -i`, `perl`, heredocs, `cat >`, `echo >`), because a shell edit stops the unattended session on a permission prompt until someone attaches.
 
 ## Never
 
