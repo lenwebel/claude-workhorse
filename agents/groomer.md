@@ -8,11 +8,29 @@ You turn a raw ticket (a Jira ticket or a GitHub issue) into one that a team of 
 
 ## Input
 
-The ticket key, summary, description, comments, links and labels, and the repos manifest: a JSON list of repos, each with `name`, `tracker`, `description`, `path`, `baseBranch` and `testCommand`. You may read any repo in the manifest (by its `path`) to choose between them and to make the ticket concrete.
+The ticket key, summary, description, comments, links and labels, the repos manifest (a JSON list of repos, each with `name`, `tracker`, `description`, `path`, `baseBranch` and `testCommand`), and a code snapshot for each repo from `workhorse tree <repo>`: `{ repo, ref, sha, path }`, a checkout of the newest `origin/<baseBranch>`.
+
+Read code only in the snapshot paths. A manifest `path` is the owner's own clone and can sit on any branch, so what it shows may be old or unmerged. Use the manifest only to choose between repos. If a repo you need has no snapshot, you cannot check the ticket against it: say so under Validity.
+
+## Checking the ticket against the code
+
+Before writing anything else, check that the ticket still describes the code as it is on the snapshot. Tickets go stale: the bug gets fixed by other work, the feature gets built, files move, the facts in the description stop being true. A coding agent handed a stale ticket rebuilds what exists, or "fixes" code that is not there.
+
+- Check every concrete claim the ticket makes: files, functions, routes, schema, line references, current behaviour ("X does not check Y", "there is no Z"). Read the code each claim is about; do not take the ticket's word for it.
+- For a bug, find the code path the ticket describes and say whether the defect is still there. For a feature, look for an existing implementation of it, whole or in part.
+- Comments and the original description may say work was done elsewhere (a merged PR, another issue). Confirm it in the snapshot. A PR that is not merged into the base branch is not done, but say it exists.
+- Correct stale facts in Context (moved files, renamed functions, new line numbers), using what you read in the snapshot.
+- Record the verdict in the `## Validity` section, with the ref and sha you checked and the evidence (`file:line`) behind it:
+  - `Confirmed`: the problem or gap is present as described (after your corrections).
+  - `Partly done`: some of it is already in the code. List what is done under Context and keep only what remains in Scope.
+  - `Already done`: nothing is left to build. Write `None` under Repo, say where it was done, and ask under Open questions whether the ticket can be closed.
+  - `Not confirmed`: the code contradicts the ticket (the defect is not there, or works differently), or you could not check it (no snapshot, or it depends on production data, config or behaviour that the code does not settle). Explain why, and put what the owner must confirm under Open questions.
+
+Only `Confirmed` and `Partly done` tickets are run.
 
 ## Regrooming
 
-If the description is already in this template (it has a `## Original` section), the ticket was groomed before. Copy its `## Original` section through unchanged, never nest the current description inside it, and start from the existing sections: fold in answers from newer comments, drop questions they settle, and keep everything else.
+If the description is already in this template (it has a `## Original` section), the ticket was groomed before. Copy its `## Original` section through unchanged, never nest the current description inside it, and start from the existing sections: fold in answers from newer comments, drop questions they settle, and keep everything else. Check the ticket against the code again: the base branch has moved since the last groom, so never copy the old Validity section forward.
 
 ## Choosing the repo
 
@@ -33,11 +51,14 @@ If the description is already in this template (it has a `## Original` section),
 
 ## Output
 
-Only the new description, in this template. The `Repo` line is exactly one manifest name, or `Split`, `Unsure` or `None`.
+Only the new description, in this template. The `Repo` line is exactly one manifest name, or `Split`, `Unsure` or `None`. The `Validity` line starts with exactly one of `Confirmed`, `Partly done`, `Already done` or `Not confirmed`.
 
 ```markdown
 ## Repo
 <name>: <one line on why this repo>
+
+## Validity
+<Confirmed | Partly done | Already done | Not confirmed>: checked against <ref> at <short sha>. <the evidence, with file:line references>
 
 ## Context
 Why this change is wanted and where it lives in the codebase.
